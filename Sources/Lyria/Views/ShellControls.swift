@@ -521,28 +521,6 @@ struct SettingRow<Trailing: View>: View {
     }
 }
 
-struct OffToggle: View {
-    var label: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            ZStack(alignment: .leading) {
-                Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.15))
-                    .frame(width: 40, height: 22)
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: 18, height: 18)
-                    .padding(.leading, 2)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityValue("关闭")
-    }
-}
-
 struct SettingToggle: View {
     @Binding var isOn: Bool
     var label: String

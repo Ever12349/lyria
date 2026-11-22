@@ -846,7 +846,7 @@ function settingsHTML() {
     <div class="setting"><div class="l"><div class="n">曲库路径</div><div class="d">~/Music/Lyria · 添加 / 移除文件夹后自动扫描</div></div><button type="button" class="btn" data-action="manage">管理…</button>${manage}</div>
     <div class="setting"><div class="l"><div class="n">重新扫描曲库</div><div class="d">按路径指纹重建索引，不改动文件</div></div><button type="button" class="btn" data-action="scan">${state.scanning ? "正在扫描…" : "立即扫描"}</button></div>
     <div class="setting"><div class="l"><div class="n">本地 HTTP API</div><div class="d">可选，默认关闭 · 端口 17890</div></div><button type="button" class="toggle${state.httpOn ? "" : " off"}" data-action="toggle-http" aria-pressed="${state.httpOn}" aria-label="本地 HTTP API"></button></div>
-    <div class="setting"><div class="l"><div class="n">登录时启动</div><div class="d">开机后以菜单栏形态待命</div></div><button type="button" class="toggle${state.launchOn ? "" : " off"}" data-action="toggle-launch" aria-pressed="${state.launchOn}" aria-label="登录时启动"></button></div>
+    <div class="setting"><div class="l"><div class="n">登录时启动</div><div class="d">登录 Mac 后自动打开 Lyria</div></div><button type="button" class="toggle${state.launchOn ? "" : " off"}" data-action="toggle-launch" aria-pressed="${state.launchOn}" aria-label="登录时启动"></button></div>
     <div class="setting"><div class="l"><div class="n">外观 · Deep Space</div><div class="d">左右栏同色深空底，无壁纸吸色 vibrancy</div></div><div class="btn">当前主题</div></div>
     <div class="setting danger"><div class="l"><div class="n">清除指纹缓存</div><div class="d">危险操作 · 下次打开将全量重建 trk_ 索引</div></div><button type="button" class="btn danger" data-action="clear-cache">清除</button></div>
   </div>`;

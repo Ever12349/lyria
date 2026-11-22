@@ -42,6 +42,7 @@ final class AppSession: ObservableObject {
     @Published var sidebarWidth: CGFloat = CGFloat(UISession.sidebarDefault)
     @Published var mcpEnabled = true
     @Published var httpEnabled = false
+    @Published var launchAtLogin = false
     @Published var toast: String?
     private var toastToken = 0
     private var didBootstrap = false
@@ -124,6 +125,20 @@ final class AppSession: ObservableObject {
     func setHTTPEnabled(_ enabled: Bool) {
         httpEnabled = enabled
         http.setEnabled(enabled)
+    }
+
+    func refreshLaunchAtLogin() {
+        launchAtLogin = LaunchAtLogin.isEnabled
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        launchAtLogin = enabled
+        let result = LaunchAtLogin.setEnabled(enabled)
+        launchAtLogin = result.isOn
+        showToast(result.toast)
+        if result.openSettings {
+            LaunchAtLogin.openSystemSettings()
+        }
     }
 
     func copyHTTPBaseURL() {

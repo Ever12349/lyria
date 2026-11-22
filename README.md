@@ -1,8 +1,8 @@
 # Lyria
 
-个人本地音乐播放器（macOS / Apple Silicon）。仅本机曲库；人机面是原生窗口 + 菜单栏；agent 面以 MCP（server name `lyria`）为主——客户端经 **stdio 薄桥**附着到已运行的 App 内唯一引擎（Unix socket：Application Support API → `Lyria/mcp.sock`；见 `docs/dev-spec.md`「MCP 进程模型」）；可选 loopback HTTP。
+个人本地音乐播放器（macOS / Apple Silicon）。仅本机曲库；人机面是原生主窗口，正在播放交给系统控制中心和媒体键；agent 面以 MCP（server name `lyria`）为主——客户端经 **stdio 薄桥**附着到已运行的 App 内唯一引擎（Unix socket：Application Support API → `Lyria/mcp.sock`；见 `docs/dev-spec.md`「MCP 进程模型」）；可选 loopback HTTP。
 
-当前仓库状态：**主窗、曲库、播放引擎、阶段 3 MCP 和本地 HTTP 已落地。** 选择一个文件夹后扫描真实音频并写入 SQLite。设置里「允许经 MCP 控制」默认开，「本地 HTTP API」默认关，只听 `127.0.0.1:17890`。菜单栏还没做。启动不会自动扫描，也不会预置 `~/Music`；没选文件夹时设置显示「未选择」。个人 MVP **关** App Sandbox，仍写 `scan_roots.bookmark`。Bundle id 仍是 `local.lyria.sample`。
+当前仓库状态：**主窗、曲库、播放引擎、MCP、本地 HTTP 和系统正在播放已落地。** 选择一个文件夹后扫描真实音频并写入 SQLite。设置里「允许经 MCP 控制」默认开，「本地 HTTP API」默认关，只听 `127.0.0.1:17890`。设置里「登录时启动」经 `SMAppService` 登记，登录后正常打开主窗口；Lyria 自己的菜单栏弹出层不做。随机、重复、音量和库内队列会记住。启动不会自动扫描，也不会预置 `~/Music`；没选文件夹时设置显示「未选择」。个人 MVP **关** App Sandbox，仍写 `scan_roots.bookmark`。Bundle id 仍是 `local.lyria.sample`。播放列表**不做**拖拽排序（顺序按加入时间，新的在上）。
 
 下文命令都在仓库根目录执行。
 
@@ -36,7 +36,7 @@ cp .build/debug/Lyria Lyria.app/Contents/MacOS/Lyria
 open Lyria.app
 ```
 
-Cursor 需要这份二进制的绝对路径，参数是 `--mcp`：
+任意 MCP 客户端都走同一条薄桥：指向本二进制绝对路径，参数 `--mcp`。下面以常见的 `mcpServers` JSON 为例（Cursor、Claude Desktop 等配置形状类似，字段名以各客户端文档为准）：
 
 ```json
 {
@@ -68,7 +68,7 @@ swift test --filter LyriaTests
 - 曲库为空时显示「还没有音乐」，可以选文件夹或打开设置
 - 空曲库「扫描曲目」或标题行「扫描文件夹」选择文件夹后增量扫描。标题行「添加曲目」把选中的音频文件入库，不改扫描根。设置里没有曲库路径和重新扫描。扫描或添加时任意页显示进度，可以取消
 - 从曲库移除会删掉数据库里的曲目行（文件留在磁盘；指纹保留，再次导入仍是同一个 id）
-- 播放列表可以新建、改名、删除、加歌、移出。还不能拖拽排序
+- 播放列表可以新建、改名、删除、加歌、移出。不做拖拽排序；列表顺序按加入时间，新的在上
 - 底栏传输条可以播放、暂停、上一首、下一首，也可以拖动进度
 - 队列浮层显示当前播放队列
 

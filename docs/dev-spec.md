@@ -2,6 +2,16 @@
 
 个人本地音乐播放器 **Lyria**（macOS / Apple Silicon）从产品边界、架构、曲目 id、曲库、引擎、窗口壳层、UI、MCP/HTTP 到分阶段验收的完整技术规格。
 
+> **当前状态（2026-11-22）**  
+> 主窗口、曲库、播放引擎、队列、MCP 和本地 HTTP 都已落地。下文 2026-11-09 起的覆盖条是决策记录；和本段冲突时以本段为准。  
+> **人机面是主窗口。** 菜单栏弹出层写过，`LyriaApp` 里的 `MenuBarExtra` 已整段注释，**不再开发**。正在播放交给系统：`NowPlayingRemote` 写入 `MPNowPlayingInfoCenter`，控制中心、锁屏和媒体键经 `MPRemoteCommandCenter` 回到 `PlaybackEngine`。关光窗口进程不退出，退出时清掉系统播放信息。  
+> **登录时启动已做（B1）。** 设置开关经 `SMAppService.mainApp` 登记/取消；仅 `status == .enabled` 算开。副文案「登录 Mac 后自动打开 Lyria」。登录后按现有路径开主窗，无安静启动分支。待批准 toast「请在系统设置中允许 Lyria 登录时启动」并打开系统登录项；失败「无法设置/关闭登录时启动」。不改 bundle id（仍是 `local.lyria.sample`）。  
+
+> **会记住的状态：** 随机、重复、音量和喇叭记忆在 `PlaybackPreferences`；库内队列和播放进度在 `PlaybackSession`。一次性曲目不写入该会话。这覆盖文首第 9、10 条里「队列不落盘」「随机和重复不落盘」「启动时随机关、重复关」。  
+> **菜单「试播…」没有做。** 库内曲目在窗口里播放。不在库里的文件用 MCP / HTTP 的 `uri: file://…` 做一次性点播，不入库。  
+> **播放列表拖拽排序不做（2026-11-22）。** 歌单曲目顺序按 `added_at`（新的在上）。`playlist_tracks.position` 仅在加入时追加，界面不提供拖拽改序，也不开发该能力。  
+> **Agent 没有音量工具，** 也没有 `DELETE /queue/:index` 和浏览列表（曲目 / 艺人 / 专辑 / 播放列表）。窗口里的音量滑条已经有。
+
 > **阶段顺序覆盖（2026-11-09 · 曲库切片已开工）**  
 > **阶段 2（曲库）先于阶段 1（引擎）。** 本切片做本地导入和曲库管理。引擎 / MCP / HTTP / MenuBarExtra 仍停放，引擎须另说开工。UI 壳已经落地，本切片接在它上面。  
 > **相对下文旧句，实现以本段为准：**  
@@ -42,14 +52,14 @@
 | 仓库路径 | 本仓库根目录，文件夹名 `lyria`（品牌与文件夹均为 Lyria / lyria） |
 | GitHub remote | 私有仓 [Ever12349/lyria](https://github.com/Ever12349/lyria)；SSH `git@github.com:Ever12349/lyria.git` |
 | 技术栈 | macOS-native Swift · SwiftUI + 必要处 AppKit · 音频用 AVFoundation |
-| 人机面 | macOS 主窗口（标题 Lyria）+ 菜单栏 MenuBarExtra（不是设计参考里的移动双 Tab 壳） |
-| Agent 面 | MCP 为主（server name `lyria`）；Cursor 等客户端经 **stdio 薄桥**附着到已运行的 App 内引擎；本地 HTTP 可选同能力层 |
+| 人机面 | macOS 主窗口（标题 Lyria）。菜单栏弹出层不做；正在播放交给系统 Now Playing。不是设计参考里的移动双 Tab 壳 |
+| Agent 面 | MCP 为主（server name `lyria`）；任意 MCP 客户端经 **stdio 薄桥**附着到已运行的 App 内引擎；本地 HTTP 可选同能力层 |
 | 证明完成 | 真机播放真实文件 + 至少一条 agent 调用路径（优先 MCP） |
 | 非目标 | 截图操控桌面、跨机分享曲库、云歌词、DRM 商店内容、第三方 FLAC 解码器、MVP 并行维护 XPC/Mach IPC |
 
 **同名品牌说明：** 另有设计参考工程亦名 Lyria（含 Figma Deep Space）。那是视觉/交互参考应用；本文档描述的是本仓库的 macOS 本地播放器产品，同样品牌名为 Lyria。二者同品牌、不同工程，勿混为同一仓库。
 
-两个表面共用**同一份**引擎状态：人在窗口/菜单栏操作，agent 经 MCP（或可选 HTTP）改同一 `TransportState` / `Queue`。MCP 客户端拉起的是薄桥进程，不另起第二份引擎或曲库。关掉 HTTP 不得影响 MCP。Agent 接口是 MCP/HTTP 工具，不是截图或桌面驱动。
+主窗口、系统正在播放和 agent 共用**同一份**引擎状态。人在窗口里操作，控制中心和媒体键走 `NowPlayingRemote`，agent 经 MCP（或可选 HTTP）改同一 `TransportState` / `Queue`。菜单栏弹出层不做。MCP 客户端拉起的是薄桥进程，不另起第二份引擎或曲库。关掉 HTTP 不得影响 MCP。Agent 接口是 MCP/HTTP 工具，不是截图或桌面驱动。
 
 ---
 
@@ -57,12 +67,12 @@
 
 **单实例、单引擎：** 播放与曲库只存在于正在跑的 `Lyria.app` 进程。`LibraryIndex` 管指纹与元数据；`PlaybackEngine` 管 AV 解码与时钟；`Queue` + `TransportState` 是唯一真相源。App 内嵌的 MCP 会话服务与可选 `HTTPServer` 都只调这份引擎，互不代理。
 
-Cursor / Claude 等 MCP 客户端按协议会另起一个 **stdio 子进程**。业内默认做法（Cog、Xcode `mcpbridge`、TRMNLY 等）是：该子进程**不**持有引擎，只做 **stdin/stdout ↔ 本机 IPC** 的薄桥，附着到已开的 App。
+MCP 客户端按协议会另起一个 **stdio 子进程**（Cursor、Claude Desktop 等均可）。业内默认做法（Cog、Xcode `mcpbridge`、TRMNLY 等）是：该子进程**不**持有引擎，只做 **stdin/stdout ↔ 本机 IPC** 的薄桥，附着到已开的 App。
 
 ```text
-Cursor / Claude Desktop          Lyria.app（唯一引擎进程）
+MCP 客户端（任意宿主）           Lyria.app（唯一引擎进程）
         │                                │
-        │  stdio JSON-RPC                │  SwiftUI + MenuBarExtra
+        │  stdio JSON-RPC                │  SwiftUI 主窗口 + 系统 Now Playing
         ▼                                │
   lyria-mcp / --mcp                      │
   （薄桥 · 无引擎）                       ▼
@@ -91,9 +101,9 @@ MCP **不**经 HTTP 转发；两者并列挂在同一状态机上。HTTP 关闭�
 
 | 角色 | 是什么 | 职责 |
 | --- | --- | --- |
-| `Lyria.app` | 唯一产品进程 | 窗口、菜单栏、曲库、`PlaybackEngine`、`TransportState`/`Queue`；内嵌 MCP session（接 IPC，调引擎） |
-| `lyria-mcp` 或 `Lyria --mcp` | Cursor 配置里的 command | **哑桥**：把 stdio 上的 JSON-RPC 原样转到 App 的本机端点；不解析业务、不持有状态 |
-| MCP 客户端 | Cursor / Claude Desktop 等 | 只认识那条 stdio command，不管 App 内部 |
+| `Lyria.app` | 唯一产品进程 | 主窗口、曲库、`PlaybackEngine`、`TransportState`/`Queue`、系统正在播放；内嵌 MCP session（接 IPC，调引擎）。没有菜单栏弹出层 |
+| `lyria-mcp` 或 `Lyria --mcp` | MCP 客户端配置里的 command | **哑桥**：把 stdio 上的 JSON-RPC 原样转到 App 的本机端点；不解析业务、不持有状态 |
+| MCP 客户端 | 任意兼容 MCP 的宿主（如 Cursor、Claude Desktop） | 只认识那条 stdio command，不管 App 内部 |
 
 对标：开源播放器 [Cog](https://github.com/losnoco/Cog) 的 `cog-mcp`（Unix socket 字节泵）；Apple [Xcode `mcpbridge`](https://martiancraft.com/blog/2026/11/xcode-mcp-server-setup-guide/)（stdio ↔ XPC）；[TRMNLY](https://trmnly.dev/docs/mcp) / [Music MCP](https://musicmcp.app/llms.txt) 同类桥接。
 
@@ -108,7 +118,7 @@ MCP **不**经 HTTP 转发；两者并列挂在同一状态机上。HTTP 关闭�
 ### 硬约束
 
 - App 内 GUI run loop 与 MCP session **同进程**；桥进程无 AV、无 SQLite、无第二份 `TransportState`。
-- 验收：`lyria_play` / `lyria_pause` 与**主窗口**看到的状态必须一致——因为改的是同一份状态机。**菜单栏**同步归阶段 8，不进阶段 3 证明。
+- 验收：`lyria_play` / `lyria_pause` 与**主窗口**看到的状态必须一致——因为改的是同一份状态机。菜单栏弹出层不做，不进入验收。
 - stdout 纯 JSON-RPC；调试日志走 stderr。
 - MCP **不**默认、也 **不**要求经 HTTP；HTTP 可关且不得拖垮 MCP。
 - 设置里可提供「允许经 MCP 远程控制」开关（对标 Cog）；关闭时桥应明确报错（无法连接），不得假成功。
@@ -142,13 +152,13 @@ MCP **不**经 HTTP 转发；两者并列挂在同一状态机上。HTTP 关闭�
 
 ## 模块与目录
 
-建议 SPM + Xcode macOS App 目标。包名与可执行目标优先 Lyria（CFBundleDisplayName / 窗口标题均为 Lyria）。**MCP session 内嵌在 App 进程**；另提供薄桥入口（独立 `lyria-mcp` target，或主二进制 `--mcp`），供 Cursor 等以 stdio 拉起并附着到已开实例——见 [MCP 进程模型](#mcp-进程模型已锁定)。
+建议 SPM + Xcode macOS App 目标。包名与可执行目标优先 Lyria（CFBundleDisplayName / 窗口标题均为 Lyria）。**MCP session 内嵌在 App 进程**；另提供薄桥入口（独立 `lyria-mcp` target，或主二进制 `--mcp`），供任意 MCP 客户端以 stdio 拉起并附着到已开实例——见 [MCP 进程模型](#mcp-进程模型已锁定)。
 
-壳层源码仍在 `Sources/Lyria/`（外加 `Library/`）。下列为完整产品**目标**结构。**2026-11-09：** `LyriaCore` + `LyriaTests` 已随曲库切片落地，且 **阶段 2 先于阶段 1**。引擎目录仍不创建（Amb-5 的 `Sources/Lyria/Engine/` 留给以后的引擎开工）；壳层暂不迁到 `App/`。
+壳层源码在 `Sources/Lyria/`（外加 `Library/`、`Engine/`、`Agent/`）。`LyriaCore` 与 `LyriaTests` 已落地。壳层没有迁到 `App/`。下表里的 `App/` 只是当时的目标树，现行代码不在那里。
 
 | 路径 | 职责 |
 | --- | --- |
-| `App/` | LyriaApp、主窗口 Scene、MenuBarExtra（目标树；阶段 1 仍用现有扁平入口） |
+| `Sources/Lyria/LyriaApp.swift` | 主窗口 Scene。`MenuBarExtra` 保留为注释，不挂上 |
 | `App/Views/` | Shell、曲库表、艺人/专辑/歌单页、设置、空态组件 |
 | `App/Theme/` | Deep Space 色板、圆角、玻璃材质 token |
 | `Sources/Lyria/Engine/PlaybackEngine.swift`（阶段 1）/ 目标 `Engine/…` | AV 会话、当前项、seek、音量；**`actor PlaybackEngine`** |
@@ -313,7 +323,7 @@ trk_0000000000000000000000
 
 ### 多写入者（已锁定）
 
-UI 拖进度、菜单栏、MCP、HTTP、时间观察、ended 通知都会改队列/进度。**唯一写入者：** `actor PlaybackEngine` 串行消费命令；各方只 `enqueue`（play/pause/seek/queueMutation/…），禁止直接改 `Queue` / `TransportState` 可变字段。**线程（已锁 Amb-10）：** `actor PlaybackEngine` → 推送到 `@MainActor TransportState`（UI 只读状态）。
+UI 拖进度、系统正在播放、MCP、HTTP、时间观察、ended 通知都会改队列/进度。**唯一写入者：** `actor PlaybackEngine` 串行消费命令；各方只 `enqueue`（play/pause/seek/queueMutation/…），禁止直接改 `Queue` / `TransportState` 可变字段。**线程（已锁 Amb-10）：** `actor PlaybackEngine` → 推送到 `@MainActor TransportState`（UI 只读状态）。
 
 **TransportState（已锁 Amb-2 / Amb-4 / Amb-18）：** `@Observable`（macOS 14+；**不用** `ObservableObject`）。字段：`current: NowPlaying?` · `playing` · `positionMs` · `durationMs` · `shuffle` · `repeatMode` · `volume` · `queueCount` · `engineAvailable` · `lastError?`。状态**只存毫秒**；View 把 `positionMs/durationMs` 派生为 0…1 再驱动滑条 / seek。所有表面只绑这份状态。
 
@@ -361,8 +371,8 @@ struct NowPlaying {
 - **Amb-10 线程：** `actor PlaybackEngine` → `@MainActor TransportState`。
 - **Amb-11 FakeData `subtitle`：** 阶段 1 **顺手删除**字段与次行（禁双标题）。
 - **Amb-12 LyriaCore：** 阶段 1 不建引擎侧 Core；**曲库切片（现先于引擎）已建** `LyriaCore` + `LyriaTests`，并与 `Lyria.xcodeproj` 同步。
-- **Amb-13 bundle id：** 保持 `local.lyria.sample`；改名锁在阶段 8 + `SMAppService`。
-- **Amb-14 试播控件：** 以菜单 `commands` 为主。
+- **Amb-13 bundle id：** 保持 `local.lyria.sample`。登录项用 `SMAppService.mainApp`，不为登录项改名。
+- **Amb-14 试播控件：** 菜单「试播…」没有做。库内播放和 agent 的 `file://` 一次性点播代替它。
 - **Amb-15 oneShot 文案：** 轻量 AVAsset 标签，回退文件名。
 - **Amb-16 OpenPanel UTType：** 对齐 MVP 五格式。
 - **Amb-17 播完：** 阶段 1 曾锁 `ended` → **pause**。**2026-11-14 文首第 10 条替换：** 自然结束按 repeat（off 只往前，没有则停在结尾暂停；all 往前并绕回；one 从 0 重播）。停在结尾后再按播放，从 0 播同一首。
@@ -370,7 +380,7 @@ struct NowPlaying {
 - **Amb-19 启动态（接引擎后）：** `playing=false`、`current=nil`；列表可留 FakeData，但**不**标假 nowPlaying 高亮。**例外：** UI 对齐阶段按 Amb-UI-12 **暂留**假 now-playing；接引擎时再切 idle。
 - **Amb-20：** MCP 开关默认开，桥为同一二进制 `--mcp`（2026-11-19 落地）。曲库切片锁了 `sort_name = normalize(name)`、空艺人/专辑显示「未知艺人」「未知专辑」且不铸 id、`encoding_suspect` 仅 U+FFFD（含中文非 suspect 的测试）。
 
-> **Standing hold：** 引擎代码尚未写。**UI 对齐**与**引擎/MCP**分开门闩：改 UI Swift 须对 UI 说「开工」；真播放 / MCP 须另说开工。未授权前不改 Swift / `pbxproj` / `Package.swift`。
+> **Standing hold（已解除）：** 引擎、主窗、MCP、本地 HTTP 和登录时启动（B1）已落地。菜单栏弹出层不做。
 ---
 
 ## 窗口与壳层逻辑
@@ -396,7 +406,7 @@ struct NowPlaying {
 
 - 浮层 / sheet / 右键菜单优先走系统 `NSPanel` / SwiftUI `sheet` / `popover` / `contextMenu`（独立窗口层级），**不要**塞进主窗被穿透的 `contentView` 顶带。
 - `WindowChromeConfigurer` 轮询重包 `contentView` 仅作兜底：**仅在 contentView 身份变化时重包**，避免无意义每 3 秒重包。
-- **每加一块顶栏/侧栏顶交互**（搜索、设置 sheet、队列浮层、歌单拖拽等）必须在真机回归：窗口拖动、双击缩放、红绿灯、侧栏顶部点击。预算写入阶段计划，不视为一次性配好。
+- **每加一块顶栏/侧栏顶交互**（搜索、设置 sheet、队列浮层等）必须在真机回归：窗口拖动、双击缩放、红绿灯、侧栏顶部点击。预算写入阶段计划，不视为一次性配好。歌单拖拽排序不做，不必为其预留回归项。
 
 ---
 
@@ -415,7 +425,7 @@ struct NowPlaying {
 
 ### UI 已锁决策（Amb-UI-1…16 · 用户确认「全部按照建议」）
 
-> **文档 only · 未写 Swift。** 主窗 UI 对齐 HTML 原型前须另说「开工」；引擎 / MCP 仍停放，另需各自开工。
+> **已落地。** 下表是当时的假数据方案。主窗现在接的是真实曲库；菜单栏弹出层不做。和文首「当前状态」冲突时，以文首为准。
 
 | # | 决策 |
 | --- | --- |
@@ -455,7 +465,7 @@ struct NowPlaying {
 ### 手势与拖拽（已锁定策略）
 
 - 行容器：选中；双击：播放；封面：独立按钮；菜单：右键与「更多」共用一份定义，避免 SwiftUI hover / 单击 / 双击 / `contextMenu` 互抢时行为分裂。多选规则以文首第 6 条为准（`TrackSelection` + `BatchActionBar`）。
-- 播放列表拖拽排序：提交时 **一次事务** 重写该歌单全部 `playlist_tracks.position`（0..n−1），禁止逐行改 position。
+- **播放列表拖拽排序不做（2026-11-22）。** 详情表不开启行拖放。曲目顺序按 `added_at`（新的在上）；`position` 只在加歌时 `MAX+1` 追加，不为手动排序整表重写。
 
 更多菜单：播放 · 下一首播放 · 加入队列 · 加入播放列表（先「新建播放列表」，再展开现有歌单）· 前往艺人 · 前往专辑（**`encoding_suspect=1`、艺人/专辑为空，或 `artist_id`/`album_id` 为 NULL 时禁用后两项**；空名显示「未知艺人」「未知专辑」）· 在访达中显示（只在恰好一首、未标缺失、主路径非空时出现；多选、缺失、空路径或播放列表占位则不显示该项）。播放列表详情里再加「从播放列表移除」。曲库及相关列表里是「从曲库移除」：先确认。「仅从曲库移除」**硬删除** `tracks` 行，**不删音频文件**；「移到废纸篓」先把已记录路径移入废纸篓再同样硬删除。两种都**保留** `fingerprints`；级联删 `playlist_tracks`；删封面原图 `Artwork/trk_….jpg`，并清掉 Caches 里对应的显示缩略图；艺人/专辑没有剩余曲目则删该行。本切片播放 / 下一首 / 加入队列置灰。
 
@@ -465,7 +475,7 @@ struct NowPlaying {
 
 ### 菜单栏
 
-MenuBarExtra 弹出：封面 / 进度 / 传输 / 短队列（前若干首）。与主窗口共享 TransportState。
+**不做（2026-11-20）。** `MenuBarPlayerView` 仍留在仓库里，`MenuBarExtra` 已注释。正在播放由 `NowPlayingRemote` 交给系统，不挂 Lyria 自己的弹出层。设计稿 `.design/ui-mocks/13-menubar.png` 只作历史对照。
 
 ### 设计稿对照
 
@@ -494,7 +504,7 @@ Figma：[Lyria macOS UI](https://www.figma.com/design/JJFaj1UysoberBKEr8G8Jc)
 
 ## 控件操作与限制
 
-正式界面是 SwiftUI 窗口。下面是每个控件的操作和限制，主窗口、菜单栏、MCP、HTTP 写的是同一份 `TransportState` / `Queue`。`.design/ui-mocks/html/index.html` 是可点击预览，不播放音频；预览里多出来的做法见节末，实现时不要照搬。
+正式界面是 SwiftUI 窗口。下面是每个控件的操作和限制。主窗口、系统正在播放、MCP、HTTP 写的是同一份 `TransportState` / `Queue`。`.design/ui-mocks/html/index.html` 是可点击预览，不播放音频；预览里多出来的做法见节末，实现时不要照搬。
 
 无当前曲时，传输条封面与标题显示「—」，播放、暂停、上一首、下一首、拖进度都不起作用。空曲库正显示在曲库页、且没有搜索词时，视为无当前曲，并暂停；离开该画面后恢复离开前的播放/暂停。
 
@@ -551,11 +561,11 @@ Figma：[Lyria macOS UI](https://www.figma.com/design/JJFaj1UysoberBKEr8G8Jc)
 | 编辑 | 标题变成输入框并聚焦 | Enter 或焦点离开时提交。空白恢复原名。Esc 取消并恢复原名。只改列表名，不改曲目 |
 | 删除 | 先确认，然后回到播放列表网格 | 只删这个列表，不删曲目、不删文件 |
 | 添加曲目 | 播放列表详情里不再放「添加歌曲」。往曲库加文件用标题行加号 | 不提供「把整个曲库一次性倒进来」。已在播放列表中的不重复。加号的「添加曲目」只选音频文件，不改扫描根 |
-| 拖拽排序 | 松手后一次写完该列表全部 `position`（0..n−1） | 不逐行改 position。只在播放列表详情 |
+| 拖拽排序 | **不做** | 2026-11-22 决定不做。顺序按加入时间（新的在上）；不提供行拖放，不为此改 `position` |
 
 ### 传输条与队列
 
-传输条只在详情列底部，不伸到侧栏下面。菜单栏弹出层使用同一组命令。
+传输条只在详情列底部，不伸到侧栏下面。窗口外的播放、暂停、上一首、下一首和拖进度走系统正在播放。
 
 | 控件 | 操作 | 限制 |
 | --- | --- | --- |
@@ -568,15 +578,16 @@ Figma：[Lyria macOS UI](https://www.figma.com/design/JJFaj1UysoberBKEr8G8Jc)
 | 音量 | 拖动为 0–1。点喇叭：有声则记住当前音量并静音，已静音则恢复 | **初始音量 1.0**（已锁 Amb-1）；从未有过非零音量时，静音恢复到 **0.6**；编码时去掉壳硬编码 0.72 |
 | 队列按钮 | 打开或关上右侧队列浮层 | 浮层不是第三列，不压住侧栏。Esc 可关。队列按钮在浮层打开时为按下态 |
 | 队列中的一首 | 从头播放 | 缺失文件拒绝播放并标出「文件缺失」，不从队列里悄悄删掉 |
-| 菜单栏弹出层 | 封面、进度、播放/暂停、上一首、下一首，以及接下来最多 3 首 | 与主窗口同一状态。点接下来的一首等于从头播放。阶段 3 不要求菜单栏已与 MCP 对齐，那是阶段 8 |
+| 菜单栏弹出层 | 不做 | 2026-11-20 决定不再挂上。系统正在播放负责窗口外的播放、暂停、上一首、下一首和拖进度。没有「接下来」三首 |
 
 ### 设置
 
 | 控件 | 操作 | 限制 |
 | --- | --- | --- |
 | 曲库路径 / 重新扫描 | **设置里没有这两行** | 扫描入口是空曲库「扫描曲目」和标题行「扫描文件夹」：文件夹选择器（目录、单选；已有根则预填）→ 写 bookmark → 增量扫描。另有「添加曲目」选文件，不改根。单根，不预置 `~/Music`，启动不扫 |
+| 允许经 MCP 控制 | 开或关本机 MCP 会话（`mcp.sock`） | 默认开。说明「关闭后 MCP 客户端无法连接本机播放」。面向任意 MCP 客户端（Cursor、Claude Desktop 等），文案不写成某一家专用。关闭后桥应明确报错，不得假成功 |
 | 本地 HTTP API | 开或关 `127.0.0.1:17890` | 默认关。只监听本机。关掉不影响 MCP。界面给出端口，并可复制 Base URL |
-| 登录时启动 | 开机后以菜单栏形态待命 | 阶段 8 之前这项灰显或隐藏，不能真的写成登录项。在此之前 bundle id 仍是样例 id |
+| 登录时启动 | 开或关 `SMAppService.mainApp` | 副文案「登录 Mac 后自动打开 Lyria」。仅 `enabled` 算开；待批准打开系统登录项。不改 bundle id。登录后正常开主窗 |
 | 外观 · Deep Space | 只读说明 | MVP 不能换主题 |
 | 清除指纹缓存 | `NSAlert` 二次确认，文案写明旧 id 全部失效 | 确认后清空指纹与曲目索引。不删音频文件。播放列表留着，里面的旧 id 显示为文件缺失 |
 
@@ -588,7 +599,7 @@ Figma：[Lyria macOS UI](https://www.figma.com/design/JJFaj1UysoberBKEr8G8Jc)
 
 ## 视觉 token 与还原底线
 
-视觉参考工程亦名 Lyria，及其 Deep Space 设计；参考 Figma：https://www.figma.com/design/03wRSSJiiPqcdZI3hiEsmn/Lyria 。那是设计参考；本产品是同品牌的 macOS 本地播放器，形态仍是窗口 + 菜单栏，不套用参考工程的移动双 Tab。本仓库交付稿见 Figma `JJFaj1UysoberBKEr8G8Jc` 与 `.design/ui-mocks/`。
+视觉参考工程亦名 Lyria，及其 Deep Space 设计；参考 Figma：https://www.figma.com/design/03wRSSJiiPqcdZI3hiEsmn/Lyria 。那是设计参考；本产品是同品牌的 macOS 本地播放器，形态是主窗口，不套用参考工程的移动双 Tab，也不挂自己的菜单栏弹出层。本仓库交付稿见 Figma `JJFaj1UysoberBKEr8G8Jc` 与 `.design/ui-mocks/`。
 
 | Token | 值 |
 | --- | --- |
@@ -663,7 +674,7 @@ Figma：[Lyria macOS UI](https://www.figma.com/design/JJFaj1UysoberBKEr8G8Jc)
 
 | 方法 | 路径 | 体 / 查询 | MVP |
 | --- | --- | --- | --- |
-| GET | `/health` | → ok, version（产品名 Lyria） | 是 |
+| GET | `/health` | `{"ok":true,"version":"0.1.0"}`，没有 name | 是 |
 | GET | `/status` | 当前传输全量 | 是 |
 | POST | `/play` | `id?` **XOR** `uri?`（同 MCP）；二者都空 = resume；二者同时有 = 400 | 是 |
 | POST | `/pause` | — | 是 |
@@ -697,7 +708,7 @@ MVP HTTP = health + status + 传输六件套（play/pause/toggle/next/previous/s
 
 - 曲库扫描不在设置里。空曲库「扫描曲目」和标题行「扫描文件夹」选择唯一根（不预置 `~/Music`，多根延后）并增量扫描。标题行还可以添加选中的音频文件，不改根。进度条在任意页，可取消
 - HTTP API 开/关 · 端口 · 复制 Base URL
-- **登录时启动：** **阶段 8 之前不做**；设置项灰显或隐藏。启用 `SMAppService` 前须把工程 bundle id 从样例 `local.lyria.sample` 换成稳定 id（文档目标：**`app.lyria.macos`**——**仅规格锁定，当前不改 pbxproj**）。ad-hoc 签名 + sample id **不是**可用的登录项路径
+- **登录时启动：已做（B1 · 2026-11-22）。** `SMAppService.mainApp`；副文案「登录 Mac 后自动打开 Lyria」；登录后正常开主窗。bundle id 保持 `local.lyria.sample`
 - 外观说明：Deep Space（MVP 只读说明）
 - 危险区：清空指纹库（`NSAlert`，文案写明「旧 id 全部失效」）
 
@@ -705,44 +716,44 @@ MVP HTTP = health + status + 传输六件套（play/pause/toggle/next/previous/s
 
 ## 开发阶段
 
-静态壳已落地。**2026-11-09 起阶段 2（曲库）先于阶段 1（引擎）开工**：本地扫描、指纹和 SQLite 接进现有壳。引擎 / MCP / HTTP / MenuBarExtra 仍停放。假数据目录已删除。每阶段结束有可验证产物再进下一阶段。
+静态壳、曲库、引擎、主窗、MCP、本地 HTTP 和登录时启动（B1）都已落地。假数据目录已删除。菜单栏弹出层不做。阶段 9 仍是本机证明，不是新功能。
 
 | # | 阶段 | 状态 | 备注 |
 | --- | --- | --- | --- |
 | 0 | Scaffold Xcode/SPM macOS App（Lyria） | **已完成** | 静态壳样例已在 `lyria`；完整工程结构可继续收 |
 | 0b | 静态壳视觉与窗口逻辑 | **已完成** | Music 式标题栏行为 + Deep Space；细节可继续抠 |
-| 2 | Library 扫描 + 指纹/id DB | **本切片** | 先于引擎。单根、不自动扫描、不预置 `~/Music`、硬删除曲目、保留指纹、播放控件置灰 |
-| 1 | Engine + 本地文件试播烟雾 | 待开工（决策已锁） | 另需「开工」· Amb-1…19 已锁；AVPlayer + 菜单「试播…」→ OpenPanel → oneShot；`Sources/Lyria/Engine/`；人工听有声 |
-| 3 | MCP 烟雾（薄桥 + `lyria_status` / `play` / `pause` / `search` 等 11 个工具） | **本切片** | 同二进制 `--mcp`；开关默认开；不含 `lyria_queue_add` / `lyria_queue_clear` / 音量 / HTTP / 菜单栏 |
-| 4 | Queue + shuffle/repeat | **本切片（PR #2）** | 自动下一首、重复三态、固定置换随机；不落盘。原阶段 4 就做在曲库播放这条 PR 里 |
-| 5 | 主窗 UI 对齐（艺人/专辑/歌单/设置/空态/队列等） | 待开工（Amb-UI 已锁） | **优先**· Amb-UI-1…16；假数据可点全主窗；真 MenuBarExtra 仍=阶段 8；须 UI「开工」 |
-| 6 | 空态/错误态 | 待开工 | 按锁定文案 |
-| 7 | 可选 HTTP 层 | **本切片** | 默认关，只听 `127.0.0.1:17890`。不含音量、按索引删除和浏览接口。关掉不影响 MCP |
-| 8 | 菜单栏 + 设置打磨 | 待开工 | popover 与主窗口传输状态一致；登录项策略见上 |
-| 9 | 真机证明清单 | 待开工 | 见验收 |
+| 2 | Library 扫描 + 指纹/id DB | **已落地** | 单根、不自动扫描、不预置 `~/Music`、硬删除曲目、保留指纹 |
+| 1 | Engine + 曲库内播放 | **已落地** | `PlaybackEngine` + 主窗播放。没有菜单「试播…」；一次性文件走 agent 的 `file://` |
+| 3 | MCP（薄桥 + 传输、搜索、队列读写） | **已落地** | 同二进制 `--mcp`；开关默认开。含 `lyria_queue_add` / `lyria_queue_clear`。没有音量工具 |
+| 4 | Queue + shuffle/repeat | **已落地** | 自动下一首、重复三态、固定置换随机。随机、重复、音量和库内队列会记住 |
+| 5 | 主窗（艺人/专辑/歌单/设置/队列） | **已落地** | 真实曲库，不是假数据。播放列表拖拽排序**不做** |
+| 6 | 空态/错误态 | **已落地** | 「还没有音乐」「播放列表是空的」「无结果」，以及不可播 toast |
+| 7 | 可选 HTTP 层 | **已落地** | 默认关，只听 `127.0.0.1:17890`。不含音量、按索引删除和浏览接口。关掉不影响 MCP |
+| 8 | 菜单栏弹出层 + 登录时启动 | **拆分** | 弹出层不做（已注释，改走系统正在播放）。登录时启动 **已做（B1）** |
+| 9 | 真机证明清单 | 待证明 | 见验收。不是新功能 |
 
 ### 阶段门闩
 
 1. **阶段 0 门闩** — 静态壳已放行。完整引擎/MCP 另需明确开工；配 CloudAgent 前确认 GitHub remote。无 remote 则只本地 git。
-1b. **UI 对齐证明（Amb-UI）** — 用户对 UI 说「开工」后：主窗假数据可点（曲库/艺人/专辑/歌单/设置/空态/队列）；侧栏圆角卡、page-head、三栏传输、Dreamscape FakeData、无 subtitle、Spec 空态文案、HTTP stub 显示关、SF Symbols；截图对照 HTML 原型结构贴近即可（非像素级）。**不含**真引擎/MCP/MenuBarExtra。
-2. **阶段 1 证明** — 菜单「试播…」→ `NSOpenPanel`（MVP UTType）→ `QueueItem.oneShot` / `play(uri: file://…)`（**不**入库、**不**另开 path-only API），**本机人工听**有声；`TransportState` 时钟前进（2–4 Hz observer）；启动 `playing=false`/`current=nil`；失败走 Alert/`lastError`。阶段 1 曾要求 `ended`→pause；自然结束的完整行为以文首第 10 条为准，不再一律暂停。状态机 / 命令串行可单测；**无 CI 音频回归**。决策清单见「阶段 1 已锁决策」。
+1b. **主窗** — 已用真实曲库落地：曲库 / 艺人 / 专辑 / 歌单 / 设置 / 空态 / 队列。侧栏圆角卡、page-head、传输条、SF Symbols。对照 HTML 原型看结构，不要求像素级。不含菜单栏弹出层。
+2. **播放证明** — 在曲库里播放真实文件，本机人工听有声；`TransportState` 时钟前进。一次性文件走 MCP / HTTP 的 `file://`，不入库。没有菜单「试播…」。自然结束按文首第 10 条。状态机可单测；无 CI 音频回归。
 3. **阶段 2 前** — Package 补 `LyriaCore` + `LyriaTests`（至少 Crockford 全零向量 → `trk_0000000000000000000000`）；与 xcodeproj 同步（**阶段 1 不建 Core** · Amb-12）。
-4. **阶段 3 证明** — 先开 `Lyria.app`，再用 MCP 客户端经薄桥调 `lyria_search` → `lyria_play(id)` → `lyria_pause`；**主窗口**传输状态与 MCP 一致（**不要求**菜单栏；菜单栏归阶段 8）。无实例时桥**带窗**拉起同一二进制后工具仍可用。故意再起第二个 GUI 不得出现第二份引擎。
+4. **阶段 3 证明** — 先开 `Lyria.app`，再用 MCP 客户端经薄桥调 `lyria_search` → `lyria_play(id)` → `lyria_pause`；**主窗口**传输状态与 MCP 一致。无实例时桥**带窗**拉起同一二进制后工具仍可用。故意再起第二个 GUI 不得出现第二份引擎。
 5. **阶段 7 证明** — 关掉 HTTP 开关后再走一遍 MCP，行为不变。
-6. **阶段 8** — 菜单栏 popover 与主窗口传输状态一致；稳定 bundle id（目标 `app.lyria.macos`）就绪后，才做登录项 / `SMAppService`；此前设置项灰显或隐藏。
+6. **阶段 8** — 菜单栏弹出层不挂；登录时启动已做（B1，正常开窗）。
 
 ---
 
 ## 验收标准
 
-- [ ] 在 M1 Pro 上成功编译运行 Lyria
-- [ ] 播放真实本地音频文件（非静音 fake）
-- [ ] MCP 经薄桥附着：`lyria_play` / `lyria_pause` / `lyria_search` 可用，且与主窗口同一份 `TransportState`（菜单栏一致性见阶段 8）
-- [ ] 同时开窗口 + MCP 客户端时只有一份引擎/曲库（无第二进程播放状态）
-- [ ] 文件重命名后同一指纹仍映射同一 `trk_`
-- [ ] HTTP 关闭时 MCP 仍完整工作
-- [ ] 空曲库/空歌单/不可播/引擎不可用态符合锁定文案
-- [ ] 菜单栏与主窗口传输状态一致
+2026-11-20 在这台机器上走了一遍。Lyria.app 当时开着，播的是「Brave Song」（`trk_7JG0S8REMCGYSW1KFXNZR2`），约 2.1 秒后暂停。这一下按「播放」把队列换成了曲库顺序。
+
+- [x] 编译并打开 Lyria。MCP 播放后 `positionMs` 从 0 走到 2100，暂停后 `playing` 为 false。喇叭有没有出声，这次没有人耳确认
+- [x] MCP：`lyria_search` → `lyria_play(id)` → `lyria_pause`。状态和这首的 id 一致。窗口像素没有另截
+- [x] 再 `open` 一次，进程仍是原来的一个，`instance.lock` 的 pid 不变
+- [ ] 没有改曲库里的文件名，也没有把一份临时音频加进去再改名。添加曲目的菜单是系统弹出菜单，辅助功能点不开，所以这条还没在界面上走完
+- [x] 17890 没有在听。HTTP 关着时再查一次 `lyria_status`，仍是暂停中的同一首
+- [x] 空播放列表：新建「新播放列表」后，画面上是「播放列表是空的」「可在曲库里把歌曲加进来」「0 首」。看完已删除，原来的两张列表还在。空曲库没有打开（曲库里有歌，不清空）。搜索框只接受真正的鼠标点按，辅助功能点不进去，搜索无结果这次没看到
 
 ---
 
@@ -758,7 +769,7 @@ MVP HTTP = health + status + 传输六件套（play/pause/toggle/next/previous/s
 | App Sandbox（已锁 · C2） | 个人自用 MVP **关闭** App Sandbox（与当前工程无 entitlements / 无 `ENABLE_APP_SANDBOX` 一致）。日后若上架或开沙盒，必须 security-scoped bookmark。`scan_roots.bookmark` **仍从第一天就写**（阶段 2 落库），避免日后开沙盒时路径全废 | **已锁：关** |
 | 艺人/专辑 id 命名空间 | NFC+空白折叠；`encoding_suspect` MVP **仅 U+FFFD**；标题或艺人 U+FFFD 不铸 `art_`，但可用专辑名仍铸 `alb_`；`alb_` = 只哈希规范化专辑名（2026-11-11 覆盖艺人+专辑）；打开曲库一次性改写旧 id；无完整 GBK 分类器 | **已锁** |
 | 大文件指纹阈值 | ≥ 32 MiB → head_tail_size；不得事后改 | **已锁** |
-| Crockford 测试向量 | 16 字节全零 → `trk_0000000000000000000000`；Package 需 `LyriaCore`+`LyriaTests`，与 xcodeproj 同步 | **已锁**（仓库尚无 test target） |
+| Crockford 测试向量 | 16 字节全零 → `trk_0000000000000000000000`；`LyriaCore` + `LyriaTests` 与 xcodeproj 同步 | **已落地** |
 | 队列项模型 | `track(trk_)` 或 `oneShot(file://)`；阶段 1 起；oneShot 的 status.`track.id` = `null` + 必填 `uri` | **已锁** |
 | MCP 工具 id/uri | `lyria_play` / `lyria_queue_add`：`id?` XOR `uri?`；一次性点播走 `file://` | **已锁** |
 | SQLite | 系统 SQLite3 + 薄 `Database.swift` / `user_version`；不上 GRDB | **已锁** |
@@ -770,19 +781,20 @@ MVP HTTP = health + status + 传输六件套（play/pause/toggle/next/previous/s
 | MCP 进程模型 | 薄桥（stdio↔Unix socket）+ App 单实例单引擎；对标 Cog / Xcode mcpbridge。禁止每 MCP 客户端一份引擎 | **已锁** |
 | 无实例拉起 | 阶段 3：始终**带窗**拉起同一二进制；Dock 只激活；无头/LSUIElement 延后 | **已锁** |
 | IPC 载体 | **仅** Unix domain socket：Application Support API → `Lyria/mcp.sock`；listen 前 unlink 死 sock；桥 ≤3s 退避；同二进制/--mcp 共路径；XPC/Mach = 非目标 | **已锁** |
-| 登录项 | 阶段 8 前不做（设置灰显/隐藏）；此前须稳定 bundle id（目标 `app.lyria.macos`，**暂不改 pbxproj**）；ad-hoc+`local.lyria.sample` 不可用 | **已锁策略** |
+| 登录项 | `SMAppService.mainApp`；B1 登录后开主窗；bundle id 保持 `local.lyria.sample`。本机可能需在系统设置批准 | **2026-11-22 已做** |
 | `user_hidden` | **2026-11-09 取消。** 从曲库移除改为硬删除 `tracks` 行；指纹保留；歌单引用级联删除；封面删除；空艺人/专辑行删除 | **覆盖** |
 | iCloud vs tombstone | 已在库的占位 = 见过，不 `missing`（可选 `icloud_offline`）；真删除才 tombstone | **已锁** |
 | `aliases_json` | MVP **必须**持久化；删除「可先只打日志」；自动切主路径依赖它 | **已锁** |
-| 阶段 3 vs 菜单栏 | 阶段 3 只验主窗口↔MCP；菜单栏同步 = 阶段 8 | **已锁** |
+| 菜单栏弹出层 | 写过后注释。系统正在播放已接上。弹出层和「接下来」不再做 | **2026-11-20 不做** |
+| 播放列表拖拽排序 | 详情表不开启行拖放；顺序按 `added_at`（新的在上）；不为手动排序整表重写 `position` | **2026-11-22 不做** |
 | HTTP `POST /play` | 与 MCP 相同：`id?` XOR `uri?` | **已锁** |
 | 有声验收 | 阶段 1 门闩 = 本机人工听；TransportState/命令串行可单测；无 CI 音频回归 | **已锁** |
 | 阶段 1 决策 Amb-1…19 | 初始音量 1.0；`NowPlaying`；错误码六件套；`@Observable`；`Sources/Lyria/Engine/`；传输绑引擎/列表可暂 FakeData；2–4 Hz observer；失败 Alert+lastError；Queue 仅当前项；actor→MainActor；删 subtitle；无 LyriaCore；bundle 保持 sample；菜单试播；轻量标签；MVP UTType；阶段 1 的 ended→pause 已由文首第 10 条覆盖；状态存 ms；启动无假 nowPlaying | **已锁** |
 | Amb-20（阶段 2/3） | MCP 开关默认开，文案「允许经 MCP 控制」；桥是同一二进制 `--mcp`。`sort_name`、空艺人展示和 encoding fixture 已在曲库切片落地 | **已落地** |
-| Amb-UI-1…16（主窗 UI） | 范围 B 全主窗假数据；Spec 空态文案；Dreamscape FakeData；假队列；三栏传输；封面/更多假动作；侧栏圆角卡；完整 page-head；设置六行 stub；repeat 三态；UI 阶段假 now-playing；搜索+returnTo；pill toast；HTTP stub 显示关；仅 SF Symbols；无真 MenuBarExtra | **已锁** · UI 另需「开工」 |
+| Amb-UI-1…16（主窗 UI） | 主窗已接真实曲库。假数据、「另需开工」和真 MenuBarExtra 都不再适用 | **已落地** · 弹出层不做 |
 
-**约束重申：** **UI 优先**（Amb-UI-1…16 已锁文档；改 UI Swift 须对 UI 说「开工」）；**引擎 / MCP 停放**（Amb-1…19 仅锁文档；另需开工）；阶段 1 试播走已锁 C1 + Amb 清单；MVP 沙盒已锁关闭（C2）且仍写 `scan_roots.bookmark`；MCP 实现必须遵守已锁的薄桥 + 单实例模型；CloudAgent 需 Cursor 已授权访问 `Ever12349/lyria`；agent 面是 MCP/HTTP，不是截图。设计资产以 `.design/` 为准；HTML 原型 = 壳层视觉真源。
+**约束重申：** 主窗、曲库、引擎、MCP、本地 HTTP 和登录时启动（B1）已落地。菜单栏弹出层和播放列表拖拽排序不做。音量工具、按索引删除队列和浏览接口仍不做。MVP 沙盒关闭，仍写 `scan_roots.bookmark`。MCP 仍是薄桥 + 单实例。Agent 面是 MCP/HTTP，不是截图。设计资产以 `.design/` 为准；HTML 原型仍是壳层视觉真源。
 
 ---
 
-*本文档由 Canvas「Lyria 全流程开发文档」导出并按正式路径 `…/AIAgent/lyria` 更新；2026-11-07 锁定 MCP 薄桥 + 单实例、指纹阈值/规范化、队列项、引擎单写者、标题栏/曲目行策略；同日续锁 socket/带窗/encoding/MCP id-uri/SQLite3/单根增量/登录项/Crockford/有声门闩；同日再锁：encoding_suspect 仅 U+FFFD、`alb_` 艺人+专辑、`user_hidden`、iCloud≠tombstone、aliases 必持久化、oneShot `id:null`、socket API+unlink+退避、阶段 3 不含菜单栏、`POST /play` XOR；同日详情列改为导航标题（可带后退）与搜索、列表、底栏对齐，曲目行改为淡分割线，封面占位按专辑区分；同日写入「控件操作与限制」；同日再锁 C1 试播入口（OpenPanel→oneShot）与 C2 App Sandbox=关；同日用户确认 Amb-1…19 全部按建议锁入「阶段 1 已锁决策」（仍未写 Swift）；同日用户确认 Amb-UI-1…16 全部按建议锁入「UI 已锁决策」（仍未写 Swift；UI/引擎分开开工）。2026-11-09 曲库切片开工：阶段 2 先于阶段 1；取消 `user_hidden`；移除即硬删除并保留指纹；不预置 `~/Music`、启动不扫描；播放控件置灰。2026-11-14：标题行改为单行并加「扫描文件夹 / 添加曲目」；进度条随扫描或添加出现在任意页；侧栏「全部播放列表」下按 `last_used_at` 显示最多 5 个播放列表；新建播放列表走名称对话框。交互式版本：[Canvas](https://cursor.com/canvas/store-669ca32f-ae0c-4bc0-be04-6e46150cff28/37c89944-4d8d-4256-b8f6-e516d782a9f4)。*
+*本文档由 Canvas「Lyria 全流程开发文档」导出并按正式路径 `…/AIAgent/lyria` 更新；2026-11-07 锁定 MCP 薄桥 + 单实例、指纹阈值/规范化、队列项、引擎单写者、标题栏/曲目行策略；同日续锁 socket/带窗/encoding/MCP id-uri/SQLite3/单根增量/登录项/Crockford/有声门闩；同日再锁：encoding_suspect 仅 U+FFFD、`alb_` 艺人+专辑、`user_hidden`、iCloud≠tombstone、aliases 必持久化、oneShot `id:null`、socket API+unlink+退避、阶段 3 不含菜单栏、`POST /play` XOR；同日详情列改为导航标题（可带后退）与搜索、列表、底栏对齐，曲目行改为淡分割线，封面占位按专辑区分；同日写入「控件操作与限制」；同日再锁 C1 试播入口（OpenPanel→oneShot）与 C2 App Sandbox=关；同日用户确认 Amb-1…19 全部按建议锁入「阶段 1 已锁决策」（仍未写 Swift）；同日用户确认 Amb-UI-1…16 全部按建议锁入「UI 已锁决策」（仍未写 Swift；UI/引擎分开开工）。2026-11-09 曲库切片开工：阶段 2 先于阶段 1；取消 `user_hidden`；移除即硬删除并保留指纹；不预置 `~/Music`、启动不扫描；播放控件置灰。2026-11-14：标题行改为单行并加「扫描文件夹 / 添加曲目」；进度条随扫描或添加出现在任意页；侧栏「全部播放列表」下按 `last_used_at` 显示最多 5 个播放列表；新建播放列表走名称对话框。2026-11-20：对照代码改状态。主窗、曲库、引擎、MCP、HTTP 和系统正在播放已落地；菜单栏弹出层不做；随机、重复、音量和库内队列会记住。2026-11-22：播放列表拖拽排序改为**不做**（顺序按 `added_at`，新的在上）。同日登录时启动改为**已做（B1）**：`SMAppService.mainApp`，登录后正常开主窗，bundle id 仍为 `local.lyria.sample`。交互式版本：[Canvas](https://cursor.com/canvas/store-669ca32f-ae0c-4bc0-be04-6e46150cff28/37c89944-4d8d-4256-b8f6-e516d782a9f4)。*
