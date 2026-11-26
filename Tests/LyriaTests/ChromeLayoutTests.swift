@@ -33,78 +33,8 @@ final class ChromeLayoutTests: XCTestCase {
         )
     }
 
-    func testSearchWidthRestingOnAWideRowKeepsThe360CapMinusPlusReserve() {
-        let width = ChromeLayout.searchWidth(
-            rowWidth: 1000,
-            showsBatchBar: false,
-            batchWidth: 0,
-            compactSearch: false
-        )
-        XCTAssertEqual(width, 308)
-        XCTAssertEqual(
-            width,
-            min(360, max(36, min(360, 1000 * 0.46) - (36 + 16)))
-        )
-    }
-
-    func testSearchWidthRestingOnANarrowRowUsesTheFractionMinusPlusReserve() {
-        let width = ChromeLayout.searchWidth(
-            rowWidth: 200,
-            showsBatchBar: false,
-            batchWidth: 0,
-            compactSearch: false
-        )
-        XCTAssertEqual(
-            width,
-            min(360, max(36, min(360, 200 * 0.46) - (36 + 16)))
-        )
-        XCTAssertEqual(width, 40)
-    }
-
-    func testSearchWidthRestingNeverDropsBelowTheMinimum() {
-        let width = ChromeLayout.searchWidth(
-            rowWidth: 80,
-            showsBatchBar: false,
-            batchWidth: 0,
-            compactSearch: false
-        )
-        XCTAssertEqual(width, 36)
-    }
-
-    func testSearchWidthCompactBatchBarIs36() {
-        let width = ChromeLayout.searchWidth(
-            rowWidth: 800,
-            showsBatchBar: true,
-            batchWidth: 200,
-            compactSearch: true
-        )
-        XCTAssertEqual(width, 36)
-    }
-
-    func testSearchWidthWithBatchBarUsesLeftoverSpaceUpTo360() {
-        let capped = ChromeLayout.searchWidth(
-            rowWidth: 800,
-            showsBatchBar: true,
-            batchWidth: 200,
-            compactSearch: false
-        )
-        XCTAssertEqual(capped, 360)
-
-        let leftover = ChromeLayout.searchWidth(
-            rowWidth: 500,
-            showsBatchBar: true,
-            batchWidth: 180,
-            compactSearch: false
-        )
-        XCTAssertEqual(leftover, 500 - 180 - 88 - 32 - 52)
-        XCTAssertEqual(leftover, 148)
-
-        let tight = ChromeLayout.searchWidth(
-            rowWidth: 400,
-            showsBatchBar: true,
-            batchWidth: 250,
-            compactSearch: false
-        )
-        XCTAssertEqual(tight, 36)
+    func testSearchWidthsAreFixed() {
+        XCTAssertEqual(ChromeLayout.searchWidth, 360)
+        XCTAssertEqual(ChromeLayout.searchCompactWidth, 36)
     }
 }

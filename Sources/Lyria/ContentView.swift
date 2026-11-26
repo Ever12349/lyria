@@ -213,10 +213,7 @@ struct ContentView: View {
     }
 
     private var pageHead: some View {
-        TitleRowLayout(
-            showsBatchBar: store.showsBatchBar,
-            compactSearch: store.searchText.isEmpty && !searchFieldExpanded
-        ) {
+        HStack(alignment: .center, spacing: CGFloat(ChromeLayout.titleRowSpacing)) {
             HStack(alignment: .center, spacing: 8) {
                 if showsBack {
                     Button { store.goBack() } label: {
@@ -257,6 +254,7 @@ struct ContentView: View {
                 allowsCompact: store.showsBatchBar,
                 expanded: $searchFieldExpanded
             )
+            .frame(width: titleSearchWidth)
 
             addOrScanMenu
         }
@@ -265,6 +263,11 @@ struct ContentView: View {
         .frame(height: CGFloat(ChromeLayout.titleContentHeight))
         .padding(.horizontal, 4)
         .padding(.bottom, CGFloat(ChromeLayout.titleBottomInset))
+    }
+
+    private var titleSearchWidth: CGFloat {
+        let compact = store.showsBatchBar && store.searchText.isEmpty && !searchFieldExpanded
+        return CGFloat(compact ? ChromeLayout.searchCompactWidth : ChromeLayout.searchWidth)
     }
 
     private var addOrScanMenu: some View {
@@ -454,64 +457,6 @@ private final class TitleBarMenuAction: NSObject {
     let run: () -> Void
     init(_ run: @escaping () -> Void) { self.run = run }
     @objc func fire() { run() }
-}
-
-/// Lays out the title row in one pass. Search width uses `ChromeLayout.searchWidth`
-/// and the batch capsule's ideal width, not a measured preference.
-private struct TitleRowLayout: Layout {
-    var showsBatchBar: Bool
-    var compactSearch: Bool
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
-        let height = proposal.height ?? CGFloat(ChromeLayout.titleContentHeight)
-        if let width = proposal.width {
-            return CGSize(width: width, height: height)
-        }
-        let spacing = CGFloat(ChromeLayout.titleRowSpacing)
-        let total = subviews.reduce(CGFloat(0)) { $0 + $1.sizeThatFits(.unspecified).width }
-            + spacing * CGFloat(max(subviews.count - 1, 0))
-        return CGSize(width: total, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        let spacing = CGFloat(ChromeLayout.titleRowSpacing)
-        let plusWidth = CGFloat(ChromeLayout.plusButtonSide)
-        guard subviews.count >= 3, let plus = subviews.last else { return }
-
-        let hasBatch = showsBatchBar && subviews.count >= 4
-        let title = subviews[0]
-        let batch = hasBatch ? subviews[1] : nil
-        let search = hasBatch ? subviews[2] : subviews[1]
-
-        let batchWidth = batch?.sizeThatFits(ProposedViewSize(width: nil, height: bounds.height)).width ?? 0
-        let searchWidth = CGFloat(ChromeLayout.searchWidth(
-            rowWidth: Double(bounds.width),
-            showsBatchBar: hasBatch,
-            batchWidth: Double(batchWidth),
-            compactSearch: compactSearch
-        ))
-
-        var x = bounds.maxX
-        place(plus, x: x - plusWidth, width: plusWidth, bounds: bounds)
-        x -= plusWidth + spacing
-        place(search, x: x - searchWidth, width: searchWidth, bounds: bounds)
-        x -= searchWidth + spacing
-        if let batch {
-            place(batch, x: x - batchWidth, width: batchWidth, bounds: bounds)
-            x -= batchWidth + spacing
-        }
-        place(title, x: bounds.minX, width: max(0, x - bounds.minX), bounds: bounds)
-    }
-
-    private func place(_ subview: LayoutSubview, x: CGFloat, width: CGFloat, bounds: CGRect) {
-        let size = subview.sizeThatFits(ProposedViewSize(width: width, height: bounds.height))
-        let y = bounds.minY + (bounds.height - size.height) / 2
-        subview.place(
-            at: CGPoint(x: x, y: y),
-            anchor: .topLeading,
-            proposal: ProposedViewSize(width: width, height: size.height)
-        )
-    }
 }
 
 /// 36pt capsule shared by the back button and the add-or-scan menu.
