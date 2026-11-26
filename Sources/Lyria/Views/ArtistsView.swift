@@ -113,7 +113,12 @@ struct AlbumCard: View {
     var body: some View {
         Button { store.openAlbum(album.id) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                CoverArt(seed: album.id, artworkPath: album.artworkPath, cornerRadius: 0)
+                CoverArt(
+                    seed: album.id,
+                    artworkPath: album.artworkPath,
+                    cornerRadius: 0,
+                    decodeEdge: CoverArtMetrics.gridCardEdge
+                )
                     .aspectRatio(1, contentMode: .fit)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(album.name)

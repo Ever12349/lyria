@@ -550,11 +550,18 @@ struct SettingToggle: View {
 /// The wash is a vertical gradient: nearly solid at the top so the title reads
 /// against a calm surface, thinning toward the bottom edge so the frost and the
 /// page scrolling underneath glow through instead of hitting a hard slab.
+/// A mask fades the whole stack (frost + wash) so content can show through at the bottom.
 struct LyriaFrostBar: View {
     /// Deep Space opacity at the top edge of the bar.
     var topWash: CGFloat = 0.70
     /// Deep Space opacity at the bottom edge. Low enough to let frost light through.
     var bottomWash: CGFloat = 0.18
+    /// Alpha of the frost+wash stack at the top edge.
+    var topAlpha: CGFloat = 1.0
+    /// Alpha around the mid stop — still mostly solid past the traffic lights.
+    var midAlpha: CGFloat = 0.85
+    /// Alpha at the bottom edge — 0 clears the bar into the page.
+    var bottomAlpha: CGFloat = 0.0
 
     var body: some View {
         ZStack {
@@ -570,6 +577,17 @@ struct LyriaFrostBar: View {
                 endPoint: .bottom
             )
         }
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(topAlpha), location: 0),
+                    .init(color: .black.opacity(midAlpha), location: 0.55),
+                    .init(color: .black.opacity(bottomAlpha), location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
         .allowsHitTesting(false)
     }
 

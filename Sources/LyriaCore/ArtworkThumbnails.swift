@@ -10,8 +10,11 @@ import UniformTypeIdentifiers
 
 /// Display-size cover buckets. Originals stay where the scanner wrote them.
 public enum ArtworkThumbnails {
-    public static let pixelBuckets = [128, 512, 1024]
+    /// List covers stay on 128; mid-size cards land on 256 instead of jumping to 512.
+    public static let pixelBuckets = [128, 256, 512, 1024]
     public static let jpegQuality = 0.85
+    /// Prefetched after each original write so track rows avoid a cold ImageIO pass.
+    public static let prewarmBucket = 128
 
     /// `ceil(edge * scale)`, with exact integer results left alone.
     public static func neededPixels(edgePoints: Double, displayScale: Double) -> Int {
@@ -180,6 +183,14 @@ public final class ArtworkThumbnailCache: @unchecked Sendable {
             await flight.task.value
         } onCancel: {
             self.cancelIfOnlyWaiter(token: key.token, flightID: flight.id)
+        }
+    }
+
+    /// Kick off a bucket encode without awaiting. Safe after `invalidate` on a fresh write.
+    public func prewarm(sourcePath: String, bucket: Int = ArtworkThumbnails.prewarmBucket) {
+        guard !sourcePath.isEmpty, bucket > 0 else { return }
+        Task.detached { [self] in
+            _ = await self.thumbnailJPEG(sourcePath: sourcePath, bucket: bucket)
         }
     }
 

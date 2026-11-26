@@ -47,7 +47,8 @@ private struct PlaylistCard: View {
                     seed: playlist.id,
                     artworkPaths: store.artworkPaths(for: playlist),
                     systemImage: "music.note.list",
-                    cornerRadius: 0
+                    cornerRadius: 0,
+                    decodeEdge: CoverArtMetrics.gridCardEdge
                 )
                     .aspectRatio(1, contentMode: .fit)
                     .opacity(playlist.trackIDs.isEmpty ? 0.35 : 1)

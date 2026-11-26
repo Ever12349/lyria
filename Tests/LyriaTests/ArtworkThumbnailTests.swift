@@ -3,11 +3,15 @@ import LyriaCore
 
 final class ArtworkThumbnailTests: XCTestCase {
     func testBucketsCoverTheViewEdgeAndCapAt1024() {
+        XCTAssertEqual(ArtworkThumbnails.pixelBuckets, [128, 256, 512, 1024])
+        XCTAssertEqual(ArtworkThumbnails.prewarmBucket, 128)
         XCTAssertEqual(ArtworkThumbnails.neededPixels(edgePoints: 36, displayScale: 2), 72)
         XCTAssertEqual(ArtworkThumbnails.bucket(edgePoints: 36, displayScale: 2), 128)
         XCTAssertEqual(ArtworkThumbnails.bucket(edgePoints: 64, displayScale: 2), 128)
-        XCTAssertEqual(ArtworkThumbnails.bucket(edgePoints: 64.1, displayScale: 2), 512)
+        XCTAssertEqual(ArtworkThumbnails.bucket(edgePoints: 64.1, displayScale: 2), 256)
+        XCTAssertEqual(ArtworkThumbnails.bucket(edgePoints: 96, displayScale: 2), 256)
         XCTAssertEqual(ArtworkThumbnails.bucket(edgePoints: 160, displayScale: 2), 512)
+        XCTAssertEqual(ArtworkThumbnails.bucket(edgePoints: 220, displayScale: 2), 512)
         XCTAssertEqual(ArtworkThumbnails.bucket(edgePoints: 512, displayScale: 2), 1024)
         XCTAssertEqual(ArtworkThumbnails.bucket(edgePoints: 600, displayScale: 2), 1024)
         XCTAssertEqual(ArtworkThumbnails.bucket(forNeededPixels: 0), 128)
@@ -115,6 +119,35 @@ final class ArtworkThumbnailTests: XCTestCase {
         XCTAssertNil(cache.memoryData(for: otherKey))
         XCTAssertEqual(try? Data(contentsOf: source), Data("original-bytes-plus".utf8))
         XCTAssertEqual(try? Data(contentsOf: other), Data("other-bytes".utf8))
+    }
+
+    func testPrewarmEncodesTheListBucketWithoutAwaiting() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("cover.jpg")
+        try? Data("cover-bytes".utf8).write(to: source)
+        let decoder = CountingDecoder()
+        let cache = ArtworkThumbnailCache(
+            directory: root.appendingPathComponent("thumbs", isDirectory: true),
+            decoder: decoder
+        )
+
+        cache.prewarm(sourcePath: source.path)
+        let stamp = ArtworkThumbnails.stamp(atPath: source.path)!
+        let key = ArtworkThumbKey(
+            sourcePath: source.path,
+            bucket: ArtworkThumbnails.prewarmBucket,
+            fileSize: stamp.size,
+            modifiedMilliseconds: stamp.modifiedMilliseconds
+        )
+        let deadline = Date().addingTimeInterval(2)
+        while cache.memoryData(for: key) == nil, Date() < deadline {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(decoder.calls, 1)
+        XCTAssertNotNil(cache.memoryData(for: key))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cache.diskURL(for: key).path))
     }
 }
 

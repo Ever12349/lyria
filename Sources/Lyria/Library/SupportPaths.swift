@@ -50,6 +50,7 @@ enum SupportPaths {
         let url = try artworkFile(trackID: trackID)
         try data.write(to: url, options: .atomic)
         thumbnails.invalidate(sourcePath: url.path)
+        thumbnails.prewarm(sourcePath: url.path)
         return url.path
     }
 
@@ -59,6 +60,9 @@ enum SupportPaths {
         defer {
             thumbnails.invalidate(sourcePath: source.path)
             thumbnails.invalidate(sourcePath: destination.path)
+            if FileManager.default.fileExists(atPath: destination.path) {
+                thumbnails.prewarm(sourcePath: destination.path)
+            }
         }
         guard FileManager.default.fileExists(atPath: source.path) else { return }
         if FileManager.default.fileExists(atPath: destination.path) {
