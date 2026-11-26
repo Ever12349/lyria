@@ -22,7 +22,7 @@ enum LyriaTheme {
     static let radiusMD: CGFloat = 16
     static let radiusLG: CGFloat = 22
     static let sidebarRadius: CGFloat = 18
-    static let sidebarInset: CGFloat = 12
+    static let sidebarInset: CGFloat = 0
 
     static var accentGradient: LinearGradient {
         LinearGradient(
@@ -100,27 +100,6 @@ enum LyriaTheme {
         default: rgb = (c, 0, x)
         }
         return Color(red: rgb.0 + m, green: rgb.1 + m, blue: rgb.2 + m)
-    }
-}
-
-struct TopChromeHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
-struct TitleRowHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
-struct TitleRowWidthKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
     }
 }
 

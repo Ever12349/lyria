@@ -7,7 +7,8 @@ struct LyriaApp: App {
     @State private var playback = PlaybackRoot()
 
     var body: some Scene {
-        WindowGroup(id: LyriaSceneID.main) {
+        // Single `Window` (not WindowGroup) so macOS cannot spawn a second main window.
+        Window("Lyria", id: LyriaSceneID.main) {
             ContentView(store: playback.session)
                 .environment(playback.transport)
                 .environment(playback.queue)
@@ -49,6 +50,7 @@ private struct OpenWindowBinder: View {
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
             .onAppear {
+                // Only create when no window remains; presentMainWindow restores miniaturized ones.
                 appDelegate.openMainWindow = {
                     openWindow(id: LyriaSceneID.main)
                 }

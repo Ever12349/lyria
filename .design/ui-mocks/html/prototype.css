@@ -442,6 +442,15 @@ button.toggle { border: none; padding: 0; cursor: pointer; }
   cursor: pointer;
 }
 .mini-pop button:hover { background: rgba(255,255,255,.06); }
+.mini-pop button.danger { color: #ff7b72; }
+.mini-pop button.danger:hover { background: rgba(255,123,114,.12); }
+.cleanup-pop { min-width: 220px; }
+.cleanup-msg {
+  color: var(--text2);
+  font-size: 11px;
+  line-height: 1.45;
+  padding: 6px 10px 8px;
+}
 
 .q-head {
   display: flex;

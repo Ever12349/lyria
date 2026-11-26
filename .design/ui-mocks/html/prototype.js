@@ -127,6 +127,7 @@ const state = {
   launchOn: false,
   scanning: false,
   manageOpen: false,
+  cleanupOpen: false,
   renaming: null,
   focusRename: false,
   toast: "",
@@ -523,6 +524,7 @@ function selectNav(nav) {
   if (input) input.value = "";
   returnTo = null;
   state.manageOpen = false;
+  state.cleanupOpen = false;
   state.renaming = null;
   navigate({ scene: "app", nav, detail: null });
 }
@@ -842,13 +844,21 @@ function settingsHTML() {
   const manage = state.manageOpen
     ? `<div class="mini-pop"><button type="button" data-action="${state.libraryEmpty ? "restore-library" : "preview-empty"}">${state.libraryEmpty ? "恢复示例曲库" : "查看空曲库"}</button></div>`
     : "";
+  const cleanup = state.cleanupOpen
+    ? `<div class="mini-pop cleanup-pop">
+        <div class="cleanup-msg">「仅清除封面缩略图」只删显示缓存。「清空曲库」会清空索引与封面，不删音频；播放与队列也会停下并清空。</div>
+        <button type="button" data-action="clear-thumbnails">仅清除封面缩略图</button>
+        <button type="button" class="danger" data-action="clear-library">清空曲库</button>
+        <button type="button" data-action="cleanup-cancel">取消</button>
+      </div>`
+    : "";
   return `<div class="settings">
     <div class="setting"><div class="l"><div class="n">曲库路径</div><div class="d">~/Music/Lyria · 添加 / 移除文件夹后自动扫描</div></div><button type="button" class="btn" data-action="manage">管理…</button>${manage}</div>
     <div class="setting"><div class="l"><div class="n">重新扫描曲库</div><div class="d">按路径指纹重建索引，不改动文件</div></div><button type="button" class="btn" data-action="scan">${state.scanning ? "正在扫描…" : "立即扫描"}</button></div>
     <div class="setting"><div class="l"><div class="n">本地 HTTP API</div><div class="d">可选，默认关闭 · 端口 17890</div></div><button type="button" class="toggle${state.httpOn ? "" : " off"}" data-action="toggle-http" aria-pressed="${state.httpOn}" aria-label="本地 HTTP API"></button></div>
     <div class="setting"><div class="l"><div class="n">登录时启动</div><div class="d">登录 Mac 后自动打开 Lyria</div></div><button type="button" class="toggle${state.launchOn ? "" : " off"}" data-action="toggle-launch" aria-pressed="${state.launchOn}" aria-label="登录时启动"></button></div>
     <div class="setting"><div class="l"><div class="n">外观 · Deep Space</div><div class="d">左右栏同色深空底，无壁纸吸色 vibrancy</div></div><div class="btn">当前主题</div></div>
-    <div class="setting danger"><div class="l"><div class="n">清除指纹缓存</div><div class="d">危险操作 · 下次打开将全量重建 trk_ 索引</div></div><button type="button" class="btn danger" data-action="clear-cache">清除</button></div>
+    <div class="setting"><div class="l"><div class="n">清理本地数据</div><div class="d">可清除封面缩略图，或清空曲库（不删音频文件）</div></div><button type="button" class="btn" data-action="cleanup" ${state.scanning ? "disabled" : ""}>清理…</button>${cleanup}</div>
   </div>`;
 }
 
@@ -1159,11 +1169,26 @@ function handleAction(el) {
       toast("扫描完成");
       render();
     }, 900);
-  } else if (action === "clear-cache") {
-    if (confirm("清除指纹缓存？旧 id 全部失效，下次打开将全量重建。")) {
-      toast("已清除指纹缓存");
-      render();
-    }
+  } else if (action === "cleanup") {
+    if (state.scanning) return;
+    state.cleanupOpen = !state.cleanupOpen;
+    state.manageOpen = false;
+    render();
+  } else if (action === "cleanup-cancel") {
+    state.cleanupOpen = false;
+    render();
+  } else if (action === "clear-thumbnails") {
+    state.cleanupOpen = false;
+    toast("已清除封面缩略图");
+    render();
+  } else if (action === "clear-library") {
+    state.cleanupOpen = false;
+    state.libraryEmpty = true;
+    state.queue = [];
+    state.playing = false;
+    state.nowId = null;
+    toast("已清空曲库");
+    render();
   } else if (action === "restore-library") {
     state.manageOpen = false;
     restoreLibrary();
@@ -1232,6 +1257,10 @@ document.addEventListener("pointerdown", (event) => {
     state.manageOpen = false;
     render();
   }
+  if (state.cleanupOpen && !event.target.closest(".mini-pop") && !event.target.closest('[data-action="cleanup"]')) {
+    state.cleanupOpen = false;
+    render();
+  }
   const slider = event.target.closest("[data-slider]");
   if (!slider) return;
   dragging = slider;
@@ -1272,6 +1301,11 @@ document.addEventListener("keydown", (event) => {
     }
     if (state.manageOpen) {
       state.manageOpen = false;
+      render();
+      return;
+    }
+    if (state.cleanupOpen) {
+      state.cleanupOpen = false;
       render();
       return;
     }
@@ -1316,6 +1350,7 @@ window.addEventListener("popstate", () => {
   returnTo = null;
   state.renaming = null;
   state.manageOpen = false;
+  state.cleanupOpen = false;
   applyHash();
   render();
 });

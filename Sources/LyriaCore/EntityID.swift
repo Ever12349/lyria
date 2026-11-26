@@ -41,9 +41,9 @@ public enum EntityID {
     /// Suspect if any of title / artist / album contains U+FFFD.
     /// Title or artist U+FFFD blocks `art_`. A usable album name still mints `alb_`.
     public static func decide(title: String, artist artistRaw: String, album albumRaw: String) -> IdentityDecision {
-        let titleName = NameNormalizer.normalize(title)
-        let artistName = NameNormalizer.normalize(artistRaw)
-        let albumName = NameNormalizer.normalize(albumRaw)
+        let titleName = NameNormalizer.normalize(TagEncoding.repair(title))
+        let artistName = NameNormalizer.normalize(TagEncoding.repair(artistRaw))
+        let albumName = NameNormalizer.normalize(TagEncoding.repair(albumRaw))
         let suspect = titleName.encodingSuspect || artistName.encodingSuspect || albumName.encodingSuspect
         return IdentityDecision(
             normalizedTitle: titleName.text,

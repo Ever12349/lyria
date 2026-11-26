@@ -13,7 +13,7 @@ struct SidebarView: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 8)
-            .padding(.top, 40)
+            .padding(.top, 52)
             .padding(.bottom, 22)
 
             VStack(spacing: 6) {
@@ -42,14 +42,14 @@ struct SidebarView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
-            RoundedRectangle(cornerRadius: LyriaTheme.sidebarRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: LyriaTheme.sidebarRadius)
                 .fill(LyriaTheme.panel.opacity(0.92))
         }
         .overlay {
-            RoundedRectangle(cornerRadius: LyriaTheme.sidebarRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: LyriaTheme.sidebarRadius)
                 .strokeBorder(LyriaTheme.border, lineWidth: 1)
         }
-        .clipShape(RoundedRectangle(cornerRadius: LyriaTheme.sidebarRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: LyriaTheme.sidebarRadius))
     }
 
     private func navRow(_ item: NavItem) -> some View {
@@ -76,7 +76,8 @@ struct SidebarView: View {
                 seed: playlist.id,
                 artworkPaths: store.artworkPaths(for: playlist),
                 systemImage: "music.note.list",
-                cornerRadius: 4
+                cornerRadius: 4,
+                displaySize: CGSize(width: 24, height: 24)
             )
             .frame(width: 24, height: 24)
             .opacity(playlist.trackIDs.isEmpty ? 0.45 : 1)

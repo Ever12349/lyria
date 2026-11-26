@@ -11,6 +11,7 @@ struct ResolvedTrack: Sendable, Equatable {
     var album: String
     var artworkPath: String?
     var durationMs: Int
+    var integratedLUFS: Double?
 
     init(
         id: String,
@@ -20,7 +21,8 @@ struct ResolvedTrack: Sendable, Equatable {
         artist: String,
         album: String = "",
         artworkPath: String?,
-        durationMs: Int = 0
+        durationMs: Int = 0,
+        integratedLUFS: Double? = nil
     ) {
         self.id = id
         self.path = path
@@ -30,6 +32,7 @@ struct ResolvedTrack: Sendable, Equatable {
         self.album = album
         self.artworkPath = artworkPath
         self.durationMs = max(0, durationMs)
+        self.integratedLUFS = integratedLUFS
     }
 
     init(track: Track) {
@@ -41,7 +44,8 @@ struct ResolvedTrack: Sendable, Equatable {
             artist: track.artistLabel,
             album: track.album,
             artworkPath: track.artworkPath,
-            durationMs: track.durationMs
+            durationMs: track.durationMs,
+            integratedLUFS: track.integratedLUFS
         )
     }
 }

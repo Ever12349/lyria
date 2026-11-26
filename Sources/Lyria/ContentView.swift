@@ -1,4 +1,5 @@
 import AppKit
+import LyriaCore
 import SwiftUI
 
 struct ContentView: View {
@@ -9,10 +10,6 @@ struct ContentView: View {
     }
     @State private var keyMonitor: Any?
     @State private var searchFieldExpanded = false
-    @State private var batchCapsuleWidth: CGFloat = 0
-    @State private var chromeTop: CGFloat = 88
-    @State private var titleRowHeight: CGFloat = 56
-    @State private var pageHeadWidth: CGFloat = 640
 
     private let sidebarMin: CGFloat = 168
     private let sidebarMax: CGFloat = 320
@@ -42,13 +39,11 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .environmentObject(store)
         .background(windowBackground)
-        .toolbarBackground(.hidden, for: .windowToolbar)
-        .toolbarColorScheme(.dark, for: .windowToolbar)
         .preferredColorScheme(.dark)
         .background(
             WindowChromeConfigurer(
                 detailMinX: store.sidebarWidth + LyriaTheme.sidebarInset + 12,
-                titleRowHeight: titleRowHeight
+                titleRowHeight: CGFloat(ChromeLayout.titleRowHeight)
             )
         )
         .task { await store.bootstrap() }
@@ -65,6 +60,17 @@ struct ContentView: View {
         } message: {
             Text(store.libraryRemovalPrompt?.message ?? "")
         }
+        .confirmationDialog(
+            store.libraryCleanupPrompt?.title ?? LibraryCleanupCopy.confirmTitle,
+            isPresented: cleanupPresented,
+            titleVisibility: .visible
+        ) {
+            Button(LibraryCleanupCopy.cancel, role: .cancel) {}
+            Button(LibraryCleanupCopy.clearThumbnails) { store.commitClearThumbnails() }
+            Button(LibraryCleanupCopy.clearLibrary, role: .destructive) { store.commitClearLibrary() }
+        } message: {
+            Text(store.libraryCleanupPrompt?.message ?? "")
+        }
         .sheet(item: $store.playlistComposer) { composer in
             PlaylistNameDialog(suggestedName: composer.suggestedName)
                 .environmentObject(store)
@@ -76,6 +82,15 @@ struct ContentView: View {
             get: { store.libraryRemovalPrompt != nil },
             set: { presented in
                 if !presented { store.libraryRemovalPrompt = nil }
+            }
+        )
+    }
+
+    private var cleanupPresented: Binding<Bool> {
+        Binding(
+            get: { store.libraryCleanupPrompt != nil },
+            set: { presented in
+                if !presented { store.libraryCleanupPrompt = nil }
             }
         )
     }
@@ -158,14 +173,6 @@ struct ContentView: View {
                 .frame(height: 98)
         }
         .environment(\.lyriaChromeTopInset, chromeTop)
-        .onPreferenceChange(TopChromeHeightKey.self) { height in
-            guard height > 1, abs(height - chromeTop) > 0.5 else { return }
-            chromeTop = height
-        }
-        .onPreferenceChange(TitleRowHeightKey.self) { height in
-            guard height > 1, abs(height - titleRowHeight) > 0.5 else { return }
-            titleRowHeight = height
-        }
     }
 
     private var pinnedChrome: some View {
@@ -196,117 +203,68 @@ struct ContentView: View {
                 .frame(height: 1)
                 .allowsHitTesting(false)
         }
-        .background {
-            GeometryReader { geo in
-                Color.clear.preference(key: TopChromeHeightKey.self, value: geo.size.height)
-            }
-        }
     }
 
     private var titleBar: some View {
         pageHead
-            .padding(.top, 8)
+            .padding(.top, CGFloat(ChromeLayout.titleTopInset))
             .padding(.trailing, 16)
             .background(LyriaFrostBar().allowsHitTesting(false))
-            .background {
-                GeometryReader { geo in
-                    Color.clear
-                        .preference(key: TitleRowHeightKey.self, value: geo.size.height)
-                        .allowsHitTesting(false)
-                }
-            }
     }
 
     private var pageHead: some View {
-        let restingSearchWidth = min(360, pageHeadWidth * 0.46)
-        return HStack(alignment: .center, spacing: 16) {
-                HStack(alignment: .center, spacing: 8) {
-                    if showsBack {
-                        Button { store.goBack() } label: {
-                            ChromeCapsuleIcon(systemName: "chevron.left")
-                        }
-                        .buttonStyle(.plain)
-                        .contentShape(Capsule())
-                        .accessibilityLabel("返回")
+        TitleRowLayout(
+            showsBatchBar: store.showsBatchBar,
+            compactSearch: store.searchText.isEmpty && !searchFieldExpanded
+        ) {
+            HStack(alignment: .center, spacing: 8) {
+                if showsBack {
+                    Button { store.goBack() } label: {
+                        ChromeCapsuleIcon(systemName: "chevron.left")
                     }
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(headerTitle)
-                            .font(.system(size: 20, weight: .semibold))
-                            .tracking(-0.4)
-                            .foregroundStyle(LyriaTheme.foreground)
+                    .buttonStyle(.plain)
+                    .contentShape(Capsule())
+                    .accessibilityLabel("返回")
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(headerTitle)
+                        .font(.system(size: 20, weight: .semibold))
+                        .tracking(-0.4)
+                        .foregroundStyle(LyriaTheme.foreground)
+                        .lineLimit(1)
+                        .allowsHitTesting(false)
+                    if let headerMeta {
+                        Text(headerMeta)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(LyriaTheme.text3)
                             .lineLimit(1)
-                            .layoutPriority(0)
+                            .fixedSize(horizontal: true, vertical: false)
                             .allowsHitTesting(false)
-                        if let headerMeta {
-                            Text(headerMeta)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(LyriaTheme.text3)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .layoutPriority(1)
-                                .allowsHitTesting(false)
-                        }
                     }
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(0)
+            }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 
-                if store.showsBatchBar {
-                    BatchActionBar(playlistID: batchPlaylistID)
-                        .background {
-                            GeometryReader { proxy in
-                                Color.clear.preference(key: BatchCapsuleWidthKey.self, value: proxy.size.width)
-                            }
-                        }
-                        .layoutPriority(2)
-                        .transition(.opacity)
-                        .animation(.easeOut(duration: 0.18), value: store.showsBatchBar)
-                }
+            if store.showsBatchBar {
+                BatchActionBar(playlistID: batchPlaylistID)
+                    .transition(.opacity)
+                    .animation(.easeOut(duration: 0.18), value: store.showsBatchBar)
+            }
 
-                SearchField(
-                    text: queryBinding,
-                    allowsCompact: store.showsBatchBar,
-                    expanded: $searchFieldExpanded
-                )
-                .frame(width: searchLayoutWidth(rowWidth: pageHeadWidth, resting: restingSearchWidth))
-                .layoutPriority(1)
+            SearchField(
+                text: queryBinding,
+                allowsCompact: store.showsBatchBar,
+                expanded: $searchFieldExpanded
+            )
 
-                addOrScanMenu
-                    .layoutPriority(2)
-        }
-        .onPreferenceChange(BatchCapsuleWidthKey.self) { width in
-            guard width > 1, abs(width - batchCapsuleWidth) > 0.5 else { return }
-            batchCapsuleWidth = width
+            addOrScanMenu
         }
         .animation(.easeOut(duration: 0.18), value: store.showsBatchBar)
         .animation(.easeOut(duration: 0.18), value: searchFieldExpanded)
-        .background {
-            GeometryReader { geo in
-                Color.clear
-                    .preference(key: TitleRowWidthKey.self, value: geo.size.width)
-                    .allowsHitTesting(false)
-            }
-        }
-        .onPreferenceChange(TitleRowWidthKey.self) { width in
-            guard width > 1, abs(width - pageHeadWidth) > 0.5 else { return }
-            pageHeadWidth = width
-        }
-        .frame(height: 44)
+        .frame(height: CGFloat(ChromeLayout.titleContentHeight))
         .padding(.horizontal, 4)
-        .padding(.bottom, 4)
-    }
-
-    /// Resting search keeps the 46% / 360 cap, minus the plus button and the gap before it.
-    /// With the batch capsule, an empty field is 36pt; otherwise it uses leftover space up to 360.
-    private func searchLayoutWidth(rowWidth: CGFloat, resting: CGFloat) -> CGFloat {
-        let plusReserve = ChromeCapsuleIcon.side + 16
-        if !store.showsBatchBar { return min(360, max(36, resting - plusReserve)) }
-        if store.searchText.isEmpty && !searchFieldExpanded { return 36 }
-        let gaps: CGFloat = 16 * 2
-        let titleFloor: CGFloat = 88
-        let leftover = rowWidth - batchCapsuleWidth - titleFloor - gaps - plusReserve
-        return min(360, max(36, leftover))
+        .padding(.bottom, CGFloat(ChromeLayout.titleBottomInset))
     }
 
     private var addOrScanMenu: some View {
@@ -375,6 +333,13 @@ struct ContentView: View {
         case .settings:
             SettingsView()
         }
+    }
+
+    private var chromeTop: CGFloat {
+        CGFloat(ChromeLayout.chromeTop(
+            showsScanProgress: showsScanProgress,
+            showsPinnedColumnHeader: showsPinnedColumnHeader
+        ))
     }
 
     private var showsPinnedColumnHeader: Bool {
@@ -491,9 +456,67 @@ private final class TitleBarMenuAction: NSObject {
     @objc func fire() { run() }
 }
 
+/// Lays out the title row in one pass. Search width uses `ChromeLayout.searchWidth`
+/// and the batch capsule's ideal width, not a measured preference.
+private struct TitleRowLayout: Layout {
+    var showsBatchBar: Bool
+    var compactSearch: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let height = proposal.height ?? CGFloat(ChromeLayout.titleContentHeight)
+        if let width = proposal.width {
+            return CGSize(width: width, height: height)
+        }
+        let spacing = CGFloat(ChromeLayout.titleRowSpacing)
+        let total = subviews.reduce(CGFloat(0)) { $0 + $1.sizeThatFits(.unspecified).width }
+            + spacing * CGFloat(max(subviews.count - 1, 0))
+        return CGSize(width: total, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let spacing = CGFloat(ChromeLayout.titleRowSpacing)
+        let plusWidth = CGFloat(ChromeLayout.plusButtonSide)
+        guard subviews.count >= 3, let plus = subviews.last else { return }
+
+        let hasBatch = showsBatchBar && subviews.count >= 4
+        let title = subviews[0]
+        let batch = hasBatch ? subviews[1] : nil
+        let search = hasBatch ? subviews[2] : subviews[1]
+
+        let batchWidth = batch?.sizeThatFits(ProposedViewSize(width: nil, height: bounds.height)).width ?? 0
+        let searchWidth = CGFloat(ChromeLayout.searchWidth(
+            rowWidth: Double(bounds.width),
+            showsBatchBar: hasBatch,
+            batchWidth: Double(batchWidth),
+            compactSearch: compactSearch
+        ))
+
+        var x = bounds.maxX
+        place(plus, x: x - plusWidth, width: plusWidth, bounds: bounds)
+        x -= plusWidth + spacing
+        place(search, x: x - searchWidth, width: searchWidth, bounds: bounds)
+        x -= searchWidth + spacing
+        if let batch {
+            place(batch, x: x - batchWidth, width: batchWidth, bounds: bounds)
+            x -= batchWidth + spacing
+        }
+        place(title, x: bounds.minX, width: max(0, x - bounds.minX), bounds: bounds)
+    }
+
+    private func place(_ subview: LayoutSubview, x: CGFloat, width: CGFloat, bounds: CGRect) {
+        let size = subview.sizeThatFits(ProposedViewSize(width: width, height: bounds.height))
+        let y = bounds.minY + (bounds.height - size.height) / 2
+        subview.place(
+            at: CGPoint(x: x, y: y),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: width, height: size.height)
+        )
+    }
+}
+
 /// 36pt capsule shared by the back button and the add-or-scan menu.
 private struct ChromeCapsuleIcon: View {
-    static let side: CGFloat = 36
+    static let side = CGFloat(ChromeLayout.plusButtonSide)
     var systemName: String
 
     var body: some View {
@@ -504,13 +527,6 @@ private struct ChromeCapsuleIcon: View {
             .background(Capsule(style: .continuous).fill(LyriaTheme.searchFill))
             .overlay(Capsule(style: .continuous).strokeBorder(LyriaTheme.border, lineWidth: 1))
             .contentShape(Capsule())
-    }
-}
-
-private struct BatchCapsuleWidthKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
     }
 }
 

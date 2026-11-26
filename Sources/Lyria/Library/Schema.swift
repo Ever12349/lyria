@@ -88,4 +88,13 @@ enum Schema {
     DELETE FROM artists;
     DELETE FROM albums;
     """
+
+    /// v4. Additive only: measured integrated LUFS and a ready/attempted flag.
+    /// Existing rows stay; NULL LUFS with ready=0 is backfilled. Failures set ready=1 and leave LUFS NULL.
+    /// Do not wipe the library.
+    static let v4 = """
+    ALTER TABLE tracks ADD COLUMN integrated_lufs REAL;
+    ALTER TABLE tracks ADD COLUMN loudness_ready INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX idx_tracks_loudness_pending ON tracks(loudness_ready, missing, icloud_offline) WHERE loudness_ready = 0;
+    """
 }

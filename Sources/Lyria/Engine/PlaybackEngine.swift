@@ -59,6 +59,7 @@ actor PlaybackEngine {
     private let persistPreferences: @Sendable (PlaybackPreferences) -> Void
     nonisolated let sessionCache: PlaybackSessionCache
     private var lastPositionPersist = Date.distantPast
+    private var volumeRampTask: Task<Void, Never>?
 
     init(
         preferences: PlaybackPreferences = .default,
@@ -281,6 +282,13 @@ actor PlaybackEngine {
 
     func agentQueueClear() async -> AgentCommandResult {
         beginCommand()
+        clearQueue()
+        return finishCommand()
+    }
+
+    /// Stops playback, unloads the current item, and empties both queue orders.
+    /// Shuffle and repeat stay. Does not toggle the queue panel.
+    func clearQueue() {
         playing = false
         _ = nextGeneration()
         host.unloadCurrentItem()
@@ -290,7 +298,6 @@ actor PlaybackEngine {
         lastError = nil
         touchSession(write: true)
         publish()
-        return finishCommand()
     }
 
     func playQueueIndex(_ index: Int) async {
@@ -360,16 +367,42 @@ actor PlaybackEngine {
 
     func setVolume(_ value: Double) async {
         volume.setSlider(value)
-        host.player.volume = Float(volume.level)
+        applyPlaybackVolume(ramp: false)
         writePreferences()
         continuation.yield(.volume(volume.level))
     }
 
     func toggleSpeaker() async {
         volume.toggleSpeaker()
-        host.player.volume = Float(volume.level)
+        applyPlaybackVolume(ramp: false)
         writePreferences()
         continuation.yield(.volume(volume.level))
+    }
+
+    func updateLoudness(trackID: String, integratedLUFS: Double?) {
+        let previous = catalog[trackID]?.integratedLUFS
+        catalog[trackID]?.integratedLUFS = integratedLUFS
+        if currentTrack()?.id == trackID, previous != integratedLUFS {
+            applyPlaybackVolume(ramp: previous == nil && integratedLUFS != nil)
+        }
+    }
+
+    func syncLoudness(from tracks: [Track]) {
+        var currentChanged = false
+        var ramp = false
+        let currentID = currentTrack()?.id
+        for track in tracks {
+            guard catalog[track.id] != nil else { continue }
+            let previous = catalog[track.id]?.integratedLUFS
+            catalog[track.id]?.integratedLUFS = track.integratedLUFS
+            if track.id == currentID, previous != track.integratedLUFS {
+                currentChanged = true
+                ramp = previous == nil && track.integratedLUFS != nil
+            }
+        }
+        if currentChanged {
+            applyPlaybackVolume(ramp: ramp)
+        }
     }
 
     func removeFromQueue(_ ids: Set<String>) async {
@@ -665,7 +698,7 @@ actor PlaybackEngine {
         let seconds = item.duration.seconds
         durationMs = seconds.isFinite && seconds > 0 ? Int((seconds * 1000).rounded()) : 0
         positionMs = 0
-        host.player.volume = Float(volume.level)
+        applyPlaybackVolume(for: track, ramp: false)
         host.player.play()
         playing = true
         lastError = nil
@@ -696,7 +729,7 @@ actor PlaybackEngine {
         let seconds = item.duration.seconds
         durationMs = seconds.isFinite && seconds > 0 ? Int((seconds * 1000).rounded()) : max(0, track.durationMs)
         positionMs = durationMs > 0 ? min(max(0, saved), durationMs) : max(0, saved)
-        host.player.volume = Float(volume.level)
+        applyPlaybackVolume(for: track, ramp: false)
         host.player.pause()
         playing = false
         lastError = nil
@@ -784,6 +817,35 @@ actor PlaybackEngine {
     private func itemPlayable(_ item: QueueItem) -> Bool {
         guard let id = item.trackID else { return true }
         return blocker(forID: id) == nil
+    }
+
+    private func playbackVolume(for track: ResolvedTrack? = nil) -> Float {
+        let lufs = (track ?? currentTrack())?.integratedLUFS
+        return Float(Loudness.effectiveVolume(slider: volume.level, integratedLUFS: lufs))
+    }
+
+    private func applyPlaybackVolume(for track: ResolvedTrack? = nil, ramp: Bool) {
+        volumeRampTask?.cancel()
+        volumeRampTask = nil
+        let target = playbackVolume(for: track)
+        if !ramp {
+            host.player.volume = target
+            return
+        }
+        let start = host.player.volume
+        if abs(start - target) < 0.0005 {
+            host.player.volume = target
+            return
+        }
+        volumeRampTask = Task { [start, target] in
+            let steps = 15
+            for step in 1...steps {
+                try? await Task.sleep(nanoseconds: 20_000_000)
+                if Task.isCancelled { return }
+                let t = Float(step) / Float(steps)
+                self.host.player.volume = start + (target - start) * t
+            }
+        }
     }
 
     private func currentTrack() -> ResolvedTrack? {

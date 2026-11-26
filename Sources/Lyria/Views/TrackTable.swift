@@ -152,14 +152,11 @@ struct TrackTableColumnHeader: View {
     var fillsBackground = true
 
     var body: some View {
-        GeometryReader { geo in
-            let frames = TrackTableMetrics.frames(width: geo.size.width, missing: false)
-            ZStack(alignment: .topLeading) {
-                headerText("标题", frame: frames.headerTitle)
-                headerText("艺人", frame: frames.headerArtist)
-                headerText("专辑", frame: frames.headerAlbum)
-                headerText("时长", frame: frames.headerDuration, trailing: true)
-            }
+        TrackTableHeaderLayout {
+            headerText("标题")
+            headerText("艺人")
+            headerText("专辑")
+            headerText("时长", trailing: true)
         }
         .frame(height: TrackTableMetrics.headerHeight)
         .background(fillsBackground ? LyriaTheme.background : Color.clear)
@@ -173,13 +170,36 @@ struct TrackTableColumnHeader: View {
         }
     }
 
-    private func headerText(_ title: String, frame: CGRect, trailing: Bool = false) -> some View {
+    private func headerText(_ title: String, trailing: Bool = false) -> some View {
         Text(title)
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(LyriaTheme.text3)
             .lineLimit(1)
-            .frame(width: frame.width, height: frame.height, alignment: trailing ? .trailing : .leading)
-            .offset(x: frame.minX, y: frame.minY)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: trailing ? .trailing : .leading)
+    }
+}
+
+/// Places the four header labels with `TrackTableMetrics.frames(width:missing:false)`.
+private struct TrackTableHeaderLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        CGSize(
+            width: proposal.width ?? 0,
+            height: proposal.height ?? TrackTableMetrics.headerHeight
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let frames = TrackTableMetrics.frames(width: bounds.width, missing: false)
+        let rects = [frames.headerTitle, frames.headerArtist, frames.headerAlbum, frames.headerDuration]
+        for (index, subview) in subviews.enumerated() {
+            guard index < rects.count else { return }
+            let frame = rects[index]
+            subview.place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: frame.width, height: frame.height)
+            )
+        }
     }
 }
 

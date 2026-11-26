@@ -1,3 +1,4 @@
+import LyriaCore
 import SwiftUI
 
 struct ScanProgressBar: View {
@@ -12,14 +13,9 @@ struct ScanProgressBar: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(LyriaTheme.foreground)
                     .lineLimit(1)
-                GeometryReader { geo in
-                    let width = max(0, geo.size.width * CGFloat(min(max(percent, 0), 100)) / 100)
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(LyriaTheme.border)
-                        Capsule()
-                            .fill(LyriaTheme.accentGradient)
-                            .frame(width: width)
-                    }
+                ScanProgressFillLayout(percent: percent) {
+                    Capsule().fill(LyriaTheme.border)
+                    Capsule().fill(LyriaTheme.accentGradient)
                 }
                 .frame(height: 4)
                 .accessibilityLabel(title)
@@ -37,5 +33,31 @@ struct ScanProgressBar: View {
         .padding(.horizontal, 16)
         .padding(.top, 2)
         .padding(.bottom, 6)
+        .frame(height: CGFloat(ChromeLayout.scanBarHeight))
+    }
+}
+
+/// Fills the leading portion of the 4pt track to `percent` of the bar's allocated width.
+private struct ScanProgressFillLayout: Layout {
+    var percent: Int
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        CGSize(width: proposal.width ?? 0, height: proposal.height ?? 4)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        guard subviews.count >= 2 else { return }
+        subviews[0].place(
+            at: bounds.origin,
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
+        )
+        let fraction = CGFloat(min(max(percent, 0), 100)) / 100
+        let fillWidth = max(0, bounds.width * fraction)
+        subviews[1].place(
+            at: bounds.origin,
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: fillWidth, height: bounds.height)
+        )
     }
 }

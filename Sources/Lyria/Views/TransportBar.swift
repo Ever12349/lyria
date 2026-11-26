@@ -8,16 +8,13 @@ struct TransportBar: View {
     @State private var volumeDrag: Double?
 
     var body: some View {
-        GeometryReader { geo in
-            let inner = max(geo.size.width - 24, 1)
-            HStack(alignment: .center, spacing: 12) {
-                nowPlayingColumn
-                    .frame(width: inner / 3.4, alignment: .leading)
-                controlsColumn
-                    .frame(width: inner * 1.4 / 3.4)
-                volumeColumn
-                    .frame(width: inner / 3.4, alignment: .trailing)
-            }
+        TransportColumnsLayout {
+            nowPlayingColumn
+                .frame(maxWidth: .infinity, alignment: .leading)
+            controlsColumn
+                .frame(maxWidth: .infinity)
+            volumeColumn
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .frame(height: 72)
         .padding(.horizontal, 20)
@@ -36,7 +33,8 @@ struct TransportBar: View {
             CoverArt(
                 seed: transport.current?.id ?? "idle",
                 artworkPath: transport.current?.artworkPath,
-                cornerRadius: 8
+                cornerRadius: 8,
+                displaySize: CGSize(width: 44, height: 44)
             )
             .frame(width: 44, height: 44)
             .opacity(transport.current == nil ? 0.35 : 1)
@@ -158,6 +156,35 @@ struct TransportBar: View {
     }
 }
 
+
+/// Three columns at 1 : 1.4 : 1 of (width - 24), matching the previous measured HStack.
+private struct TransportColumnsLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        CGSize(width: proposal.width ?? 0, height: proposal.height ?? 72)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        guard subviews.count == 3 else { return }
+        let spacing: CGFloat = 12
+        let inner = max(bounds.width - 24, 1)
+        let widths: [CGFloat] = [inner / 3.4, inner * 1.4 / 3.4, inner / 3.4]
+        let sizes = zip(subviews, widths).map { subview, width in
+            subview.sizeThatFits(ProposedViewSize(width: width, height: bounds.height))
+        }
+        let stackHeight = sizes.map(\.height).max() ?? bounds.height
+        var x = bounds.minX
+        for index in subviews.indices {
+            let size = sizes[index]
+            let y = bounds.minY + (stackHeight - size.height) / 2
+            subviews[index].place(
+                at: CGPoint(x: x, y: y),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: widths[index], height: size.height)
+            )
+            x += widths[index] + spacing
+        }
+    }
+}
 
 /// Own SwiftUI graph so progress ticks cannot relayout the keep-alive pages.
 struct IsolatedTransportBar: NSViewRepresentable {

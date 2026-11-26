@@ -175,6 +175,8 @@ final class TrackTableContainer: NSView {
     let table = LyriaTableView()
     private let scroll = NSScrollView()
     weak var coordinator: Coordinator?
+    /// Set while the window is in live resize so column `tile()` waits for settle.
+    private var deferColumnFit = false
 
     init(fillsVertically: Bool) {
         self.fillsVertically = fillsVertically
@@ -221,6 +223,18 @@ final class TrackTableContainer: NSView {
         needsLayout = true
     }
 
+    override func viewWillStartLiveResize() {
+        super.viewWillStartLiveResize()
+        deferColumnFit = true
+        table.beginDeferredColumnFit()
+    }
+
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        deferColumnFit = false
+        table.endDeferredColumnFit()
+    }
+
     private var layingOut = false
 
     override func layout() {
@@ -244,9 +258,8 @@ final class TrackTableContainer: NSView {
             if scroll.scrollerStyle != .overlay {
                 scroll.scrollerStyle = .overlay
             }
-            // The clip view is often still its previous width here. Widen the
-            // document view to the container, which is the width the header used.
-            if bounds.width > 1, table.bounds.width + 0.5 < bounds.width {
+            // Keep the document width in sync with the container (grow and shrink).
+            if bounds.width > 1, abs(table.bounds.width - bounds.width) > 0.5 {
                 var frame = table.frame
                 frame.size.width = bounds.width
                 table.frame = frame
@@ -255,12 +268,22 @@ final class TrackTableContainer: NSView {
             table.frame = bounds
         }
         super.layout()
+        // During zoom / edge drag: stretch visible rows only (no full `tile()`).
+        // Settle still runs a real `fitColumnToTableWidth` when live resize ends.
+        if deferColumnFit || window?.inLiveResize == true {
+            table.syncVisibleColumnWidthDuringLiveResize()
+            return
+        }
         table.fitColumnToTableWidth()
     }
 }
 
 final class LyriaTableView: NSTableView {
     weak var coordinator: Coordinator?
+    /// Mirrors the container: skip `tile()` while the window is live-resizing.
+    private(set) var deferColumnFit = false
+    private var savedColumnResizingMask: NSTableColumn.ResizingOptions = .autoresizingMask
+    private var savedColumnAutoresizingStyle: NSTableView.ColumnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
 
     func configureChrome() {
         if tableColumns.isEmpty {
@@ -299,13 +322,87 @@ final class LyriaTableView: NSTableView {
 
     private var fittingColumn = false
     private var tiledForWidth: CGFloat = 0
+    private var liveSyncedWidth: CGFloat = 0
+
+    /// Freeze column autoresizing so AppKit cannot `tile()` on every zoom frame.
+    func beginDeferredColumnFit() {
+        guard !deferColumnFit else { return }
+        deferColumnFit = true
+        liveSyncedWidth = 0
+        savedColumnAutoresizingStyle = columnAutoresizingStyle
+        columnAutoresizingStyle = .noColumnAutoresizing
+        if let column = tableColumns.first {
+            savedColumnResizingMask = column.resizingMask
+            column.resizingMask = []
+        }
+    }
+
+    func endDeferredColumnFit() {
+        guard deferColumnFit else {
+            fitColumnToTableWidth(force: true)
+            return
+        }
+        deferColumnFit = false
+        liveSyncedWidth = 0
+        columnAutoresizingStyle = savedColumnAutoresizingStyle
+        if let column = tableColumns.first {
+            column.resizingMask = savedColumnResizingMask
+        }
+        // Force: `inLiveResize` can still read true inside `viewDidEndLiveResize`.
+        fitColumnToTableWidth(force: true)
+    }
+
+    /// Live-resize path: update column + visible row/cell widths without `tile()`.
+    /// Off-screen rows catch up on settle via `fitColumnToTableWidth(force:)`.
+    func syncVisibleColumnWidthDuringLiveResize() {
+        guard deferColumnFit || window?.inLiveResize == true else { return }
+        guard let column = tableColumns.first else { return }
+        let fitted = bounds.width
+        guard fitted > 1 else { return }
+        if abs(liveSyncedWidth - fitted) <= 0.5,
+           abs(column.width - fitted) <= 0.5 {
+            return
+        }
+
+        if column.minWidth > fitted { column.minWidth = 1 }
+        if column.maxWidth < fitted { column.maxWidth = fitted }
+        if abs(column.width - fitted) > 0.5 {
+            // With autoresizing frozen, this should not trigger a full tile.
+            column.width = fitted
+        }
+
+        let visible = rows(in: visibleRect)
+        guard visible.length > 0 else {
+            liveSyncedWidth = fitted
+            return
+        }
+        let end = NSMaxRange(visible)
+        for row in visible.location..<end {
+            if let rowView = rowView(atRow: row, makeIfNecessary: false) {
+                var frame = rowView.frame
+                if abs(frame.width - fitted) > 0.5 {
+                    frame.size.width = fitted
+                    rowView.frame = frame
+                }
+            }
+            guard let cell = view(atColumn: 0, row: row, makeIfNecessary: false) else { continue }
+            var frame = cell.frame
+            if abs(frame.width - fitted) > 0.5 {
+                frame.size.width = fitted
+                cell.frame = frame
+            }
+            cell.layoutSubtreeIfNeeded()
+        }
+        liveSyncedWidth = fitted
+    }
 
     /// Cell bounds are the column width, and the header uses the same
     /// `frames(width:)`. A width assigned during the container's layout does
     /// not retile existing cells, and pinning min/max to a clip-view width
     /// freezes whatever size that view had before it was laid out.
-    func fitColumnToTableWidth() {
+    func fitColumnToTableWidth(force: Bool = false) {
         guard !fittingColumn, let column = tableColumns.first else { return }
+        if !force, deferColumnFit || window?.inLiveResize == true { return }
         let fitted = bounds.width
         guard fitted > 1 else { return }
         let widthChanged = abs(column.width - fitted) > 0.5
@@ -331,8 +428,19 @@ final class LyriaTableView: NSTableView {
         return abs(cell.bounds.width - fitted) > 0.5
     }
 
+    override func viewWillStartLiveResize() {
+        super.viewWillStartLiveResize()
+        beginDeferredColumnFit()
+    }
+
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        endDeferredColumnFit()
+    }
+
     override func layout() {
         super.layout()
+        if deferColumnFit || window?.inLiveResize == true { return }
         fitColumnToTableWidth()
     }
 
@@ -602,7 +710,12 @@ private struct CoverChrome: View {
         Button {
             store.coverPressed(track, in: list)
         } label: {
-            CoverArt(seed: track.albumId ?? track.id, artworkPath: track.artworkPath, cornerRadius: 8)
+            CoverArt(
+                seed: track.albumId ?? track.id,
+                artworkPath: track.artworkPath,
+                cornerRadius: 8,
+                displaySize: CGSize(width: TrackTableMetrics.coverSize, height: TrackTableMetrics.coverSize)
+            )
                 .overlay {
                     if isCurrent {
                         ZStack {

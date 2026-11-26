@@ -12,7 +12,7 @@ struct ArtistsView: View {
                 let count = store.tracks(artistID: artist.id).count
                 Button { store.openArtist(artist.id) } label: {
                     VStack(spacing: 8) {
-                        CoverArt(seed: artist.id, systemImage: "person.fill", circle: true)
+                        CoverArt(seed: artist.id, systemImage: "person.fill", circle: true, displaySize: CGSize(width: 96, height: 96))
                             .frame(width: 96, height: 96)
                             .padding(.top, 16)
                         Text(artist.name)

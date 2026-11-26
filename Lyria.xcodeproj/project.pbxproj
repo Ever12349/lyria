@@ -51,6 +51,8 @@
 		A1L000000000000000000002 /* LaunchAtLoginCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1L000000000000000000001 /* LaunchAtLoginCopy.swift */; };
 		A1L000000000000000000004 /* LaunchAtLoginCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1L000000000000000000003 /* LaunchAtLoginCopyTests.swift */; };
 		A1L000000000000000000006 /* LaunchAtLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1L000000000000000000005 /* LaunchAtLogin.swift */; };
+		A1L000000000000000000008 /* LibraryCleanupCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1L000000000000000000007 /* LibraryCleanupCopy.swift */; };
+		A1L00000000000000000000A /* LibraryCleanupCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1L000000000000000000009 /* LibraryCleanupCopyTests.swift */; };
 		A1C000000000000000000090 /* PlaylistRecency.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C000000000000000000080 /* PlaylistRecency.swift */; };
 		A1C0000000000000000000A2 /* AddTimeOrder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000A1 /* AddTimeOrder.swift */; };
 		A1C0000000000000000000B2 /* PlaybackSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000B1 /* PlaybackSession.swift */; };
@@ -101,6 +103,14 @@
 		A1C000000000000000000071 /* libLyriaCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A1C000000000000000000002 /* libLyriaCore.a */; };
 		A1C000000000000000000072 /* libLyriaCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A1C000000000000000000002 /* libLyriaCore.a */; };
 		A1C0000000000000000000D2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000D1 /* Assets.xcassets */; };
+		A1C0000000000000000000E2 /* Loudness.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000E1 /* Loudness.swift */; };
+		A1C0000000000000000000E4 /* LoudnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000E3 /* LoudnessTests.swift */; };
+		A1C0000000000000000000E6 /* LoudnessAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000E5 /* LoudnessAnalyzer.swift */; };
+		A1C0000000000000000000E8 /* LoudnessBackfill.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000E7 /* LoudnessBackfill.swift */; };
+		A1C0000000000000000000F2 /* TagEncoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000F1 /* TagEncoding.swift */; };
+		A1C0000000000000000000F4 /* TagEncodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000F3 /* TagEncodingTests.swift */; };
+		A1C0000000000000000000F6 /* ChromeLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000F5 /* ChromeLayout.swift */; };
+		A1C0000000000000000000F8 /* ChromeLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000F7 /* ChromeLayoutTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -149,6 +159,8 @@
 		A1L000000000000000000001 /* LaunchAtLoginCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLoginCopy.swift; sourceTree = "<group>"; };
 		A1L000000000000000000003 /* LaunchAtLoginCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLoginCopyTests.swift; sourceTree = "<group>"; };
 		A1L000000000000000000005 /* LaunchAtLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLogin.swift; sourceTree = "<group>"; };
+		A1L000000000000000000007 /* LibraryCleanupCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCleanupCopy.swift; sourceTree = "<group>"; };
+		A1L000000000000000000009 /* LibraryCleanupCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCleanupCopyTests.swift; sourceTree = "<group>"; };
 		A1C000000000000000000080 /* PlaylistRecency.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistRecency.swift; sourceTree = "<group>"; };
 		A1C0000000000000000000A1 /* AddTimeOrder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddTimeOrder.swift; sourceTree = "<group>"; };
 		A1C0000000000000000000B1 /* PlaybackSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSession.swift; sourceTree = "<group>"; };
@@ -199,6 +211,14 @@
 		A1C000000000000000000002 /* libLyriaCore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libLyriaCore.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1C000000000000000000032 /* LyriaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LyriaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1C0000000000000000000D1 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A1C0000000000000000000E1 /* Loudness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Loudness.swift; sourceTree = "<group>"; };
+		A1C0000000000000000000E3 /* LoudnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoudnessTests.swift; sourceTree = "<group>"; };
+		A1C0000000000000000000E5 /* LoudnessAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoudnessAnalyzer.swift; sourceTree = "<group>"; };
+		A1C0000000000000000000E7 /* LoudnessBackfill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoudnessBackfill.swift; sourceTree = "<group>"; };
+		A1C0000000000000000000F1 /* TagEncoding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagEncoding.swift; sourceTree = "<group>"; };
+		A1C0000000000000000000F3 /* TagEncodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagEncodingTests.swift; sourceTree = "<group>"; };
+		A1C0000000000000000000F5 /* ChromeLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeLayout.swift; sourceTree = "<group>"; };
+		A1C0000000000000000000F7 /* ChromeLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeLayoutTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -329,6 +349,8 @@
 				A1C100000000000000000007 /* LibraryScanner.swift */,
 				A1C100000000000000000005 /* MetadataReader.swift */,
 				A1C100000000000000000008 /* LibraryStore.swift */,
+				A1C0000000000000000000E5 /* LoudnessAnalyzer.swift */,
+				A1C0000000000000000000E7 /* LoudnessBackfill.swift */,
 			);
 			path = Library;
 			sourceTree = "<group>";
@@ -352,6 +374,7 @@
 				A1C00000000000000000001F /* TrackTableLayout.swift */,
 				A1C000000000000000000020 /* LibraryAdditionCopy.swift */,
 				A1L000000000000000000001 /* LaunchAtLoginCopy.swift */,
+				A1L000000000000000000007 /* LibraryCleanupCopy.swift */,
 				A1C000000000000000000080 /* PlaylistRecency.swift */,
 				A1C0000000000000000000C1 /* PlaylistArtwork.swift */,
 				A1C0000000000000000000A1 /* AddTimeOrder.swift */,
@@ -360,6 +383,9 @@
 				A1E000000000000000000021 /* MenuBarUpNext.swift */,
 				A1D000000000000000000031 /* AgentContract.swift */,
 				A1F000000000000000000001 /* HTTPContract.swift */,
+				A1C0000000000000000000E1 /* Loudness.swift */,
+				A1C0000000000000000000F1 /* TagEncoding.swift */,
+				A1C0000000000000000000F5 /* ChromeLayout.swift */,
 			);
 			path = Sources/LyriaCore;
 			sourceTree = "<group>";
@@ -381,6 +407,7 @@
 				A1C00000000000000000004D /* TrackTableLayoutTests.swift */,
 				A1C00000000000000000004E /* LibraryAdditionCopyTests.swift */,
 				A1L000000000000000000003 /* LaunchAtLoginCopyTests.swift */,
+				A1L000000000000000000009 /* LibraryCleanupCopyTests.swift */,
 				A1C00000000000000000004F /* PlaylistRecencyTests.swift */,
 				A1C0000000000000000000C3 /* PlaylistArtworkTests.swift */,
 				A1C0000000000000000000A3 /* AddTimeOrderTests.swift */,
@@ -389,6 +416,9 @@
 				A1E000000000000000000041 /* MenuBarUpNextTests.swift */,
 				A1D000000000000000000041 /* AgentContractTests.swift */,
 				A1F000000000000000000004 /* HTTPContractTests.swift */,
+				A1C0000000000000000000E3 /* LoudnessTests.swift */,
+				A1C0000000000000000000F3 /* TagEncodingTests.swift */,
+				A1C0000000000000000000F7 /* ChromeLayoutTests.swift */,
 			);
 			path = Tests/LyriaTests;
 			sourceTree = "<group>";
@@ -529,6 +559,8 @@
 				A1C100000000000000000106 /* LibraryDatabase.swift in Sources */,
 				A1C100000000000000000107 /* LibraryScanner.swift in Sources */,
 				A1C100000000000000000108 /* LibraryStore.swift in Sources */,
+				A1C0000000000000000000E6 /* LoudnessAnalyzer.swift in Sources */,
+				A1C0000000000000000000E8 /* LoudnessBackfill.swift in Sources */,
 				E1E000000000000000000011 /* PlaybackEngine.swift in Sources */,
 				E1E000000000000000000012 /* TransportState.swift in Sources */,
 				E1E000000000000000000013 /* Queue.swift in Sources */,
@@ -563,6 +595,7 @@
 				A1C00000000000000000002F /* TrackTableLayout.swift in Sources */,
 				A1C000000000000000000030 /* LibraryAdditionCopy.swift in Sources */,
 				A1L000000000000000000002 /* LaunchAtLoginCopy.swift in Sources */,
+				A1L000000000000000000008 /* LibraryCleanupCopy.swift in Sources */,
 				A1C000000000000000000090 /* PlaylistRecency.swift in Sources */,
 				A1C0000000000000000000C2 /* PlaylistArtwork.swift in Sources */,
 				A1C0000000000000000000A2 /* AddTimeOrder.swift in Sources */,
@@ -571,6 +604,9 @@
 				A1E000000000000000000031 /* MenuBarUpNext.swift in Sources */,
 				A1D000000000000000000032 /* AgentContract.swift in Sources */,
 				A1F000000000000000000011 /* HTTPContract.swift in Sources */,
+				A1C0000000000000000000E2 /* Loudness.swift in Sources */,
+				A1C0000000000000000000F2 /* TagEncoding.swift in Sources */,
+				A1C0000000000000000000F6 /* ChromeLayout.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -592,6 +628,7 @@
 				A1C00000000000000000005D /* TrackTableLayoutTests.swift in Sources */,
 				A1C00000000000000000005E /* LibraryAdditionCopyTests.swift in Sources */,
 				A1L000000000000000000004 /* LaunchAtLoginCopyTests.swift in Sources */,
+				A1L00000000000000000000A /* LibraryCleanupCopyTests.swift in Sources */,
 				A1C00000000000000000005F /* PlaylistRecencyTests.swift in Sources */,
 				A1C0000000000000000000C4 /* PlaylistArtworkTests.swift in Sources */,
 				A1C0000000000000000000A4 /* AddTimeOrderTests.swift in Sources */,
@@ -600,6 +637,9 @@
 				A1E000000000000000000051 /* MenuBarUpNextTests.swift in Sources */,
 				A1D000000000000000000042 /* AgentContractTests.swift in Sources */,
 				A1F000000000000000000014 /* HTTPContractTests.swift in Sources */,
+				A1C0000000000000000000E4 /* LoudnessTests.swift in Sources */,
+				A1C0000000000000000000F4 /* TagEncodingTests.swift in Sources */,
+				A1C0000000000000000000F8 /* ChromeLayoutTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

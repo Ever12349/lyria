@@ -15,6 +15,14 @@ struct Track: Identifiable, Hashable {
     let artworkPath: String?
     /// Unix seconds when this row was inserted. Rescans and metadata updates leave it alone.
     let addedAt: Int64
+    /// ITU-R BS.1770 integrated loudness in LUFS. Nil if unmeasured or measurement failed.
+    var integratedLUFS: Double?
+
+    func withIntegratedLUFS(_ value: Double?) -> Track {
+        var next = self
+        next.integratedLUFS = value
+        return next
+    }
 
     var durationLabel: String { TimeFormat.label(ms: durationMs) }
     var artistLabel: String { artist.isEmpty ? "未知艺人" : artist }
@@ -35,7 +43,8 @@ struct Track: Identifiable, Hashable {
             encodingSuspect: false,
             path: "",
             artworkPath: nil,
-            addedAt: 0
+            addedAt: 0,
+            integratedLUFS: nil
         )
     }
 }

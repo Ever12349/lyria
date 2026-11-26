@@ -31,8 +31,10 @@ final class LibraryStore: ObservableObject {
     /// Runs after the database is open and before the catalog snapshot, so MCP can listen within the bridge budget.
     var onDatabaseReady: (() async -> Void)?
     var onLibraryFailed: (() -> Void)?
+    var onLoudnessMeasured: ((String, Double?) -> Void)?
 
     private let database = LibraryDatabase()
+    private var loudnessBackfill: LoudnessBackfill?
     private let securityScope = SecurityScope()
     private var rootPath: String?
     private var didOpen = false
@@ -47,6 +49,9 @@ final class LibraryStore: ObservableObject {
             try await database.open(path: url.path)
             await onDatabaseReady?()
             try await reload()
+            if try await database.repairTagEncodings() {
+                try await reload()
+            }
             if let stored = try await database.scanRoot() {
                 let resolved = stored.bookmark.flatMap { BookmarkData.resolve($0) }
                 if let resolved {
@@ -197,14 +202,16 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func clearFingerprints() async {
+    /// Wipes fingerprints and the track index, then deletes cover originals (and thumbs).
+    /// Playlists remain; their track ids become missing. Does not toast.
+    func clearLibraryIndex() async -> Bool {
         do {
             try await database.clearLibraryIndex()
             SupportPaths.deleteAllArtwork()
             try await reload()
-            onToast?("已清除指纹缓存")
+            return true
         } catch {
-            onToast?("清除指纹缓存失败")
+            return false
         }
     }
 
@@ -358,6 +365,7 @@ final class LibraryStore: ObservableObject {
 
     private func completeScan(_ outcome: ScanOutcome) async {
         do {
+            _ = try await database.repairTagEncodings()
             try await reload()
         } catch {
             scanSession = ScanSession(phase: .failed, percent: scanSession.percent)
@@ -379,6 +387,7 @@ final class LibraryStore: ObservableObject {
     }
 
     private func failScan() async {
+        _ = try? await database.repairTagEncodings()
         try? await reload()
         scanSession = ScanSession(phase: .failed, percent: scanSession.percent)
         onToast?("扫描失败")
@@ -386,6 +395,7 @@ final class LibraryStore: ObservableObject {
 
     private func completeImport(_ outcome: ImportOutcome) async {
         do {
+            _ = try await database.repairTagEncodings()
             try await reload()
         } catch {
             scanSession = ScanSession(phase: .failed, percent: scanSession.percent)
@@ -406,9 +416,30 @@ final class LibraryStore: ObservableObject {
     }
 
     private func failImport() async {
+        _ = try? await database.repairTagEncodings()
         try? await reload()
         scanSession = ScanSession(phase: .failed, percent: scanSession.percent)
         onToast?("添加失败")
+    }
+
+    func preferLoudness(_ trackID: String?) {
+        loudnessBackfill?.prefer(trackID)
+    }
+
+    private func startLoudnessBackfill() {
+        if loudnessBackfill == nil {
+            loudnessBackfill = LoudnessBackfill(database: database) { [weak self] id, lufs in
+                self?.applyLoudness(trackID: id, lufs: lufs)
+            }
+        }
+        loudnessBackfill?.kick()
+    }
+
+    private func applyLoudness(trackID: String, lufs: Double?) {
+        if let index = tracks.firstIndex(where: { $0.id == trackID }) {
+            tracks[index] = tracks[index].withIntegratedLUFS(lufs)
+        }
+        onLoudnessMeasured?(trackID, lufs)
     }
 
     private func reload() async throws {
@@ -417,6 +448,7 @@ final class LibraryStore: ObservableObject {
         artists = snapshot.artists
         albums = snapshot.albums
         playlists = snapshot.playlists
+        startLoudnessBackfill()
     }
 
 }

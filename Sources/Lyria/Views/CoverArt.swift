@@ -11,6 +11,8 @@ struct CoverArt: View {
     var cornerRadius: CGFloat = 8
     var circle = false
     var elevated = false
+    /// When set, decode at this size and skip measuring the on-screen frame.
+    var displaySize: CGSize? = nil
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
@@ -21,8 +23,12 @@ struct CoverArt: View {
         shape
             .fill(LyriaTheme.coverGradient(seed: seed))
             .overlay {
-                GeometryReader { geo in
-                    coverContent(paths: paths, width: geo.size.width, height: geo.size.height)
+                if let displaySize {
+                    coverContent(paths: paths, width: displaySize.width, height: displaySize.height)
+                } else {
+                    GeometryReader { geo in
+                        coverContent(paths: paths, width: geo.size.width, height: geo.size.height)
+                    }
                 }
             }
             .clipShape(shape)

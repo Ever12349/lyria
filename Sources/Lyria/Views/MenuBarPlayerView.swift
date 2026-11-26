@@ -40,7 +40,16 @@ struct MenuBarPlayerView: View {
         .background(LyriaTheme.background)
         .preferredColorScheme(.dark)
         .onReceive(NotificationCenter.default.publisher(for: .lyriaOpenMainWindow)) { _ in
-            openWindow(id: LyriaSceneID.main)
+            // MenuBarExtra is currently unused; keep restore-first if it is re-enabled.
+            if let window = NSApp.windows.first(where: {
+                !($0 is NSPanel) && $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized)
+            }) {
+                if window.isMiniaturized { window.deminiaturize(nil) }
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                openWindow(id: LyriaSceneID.main)
+            }
         }
     }
 
@@ -49,7 +58,8 @@ struct MenuBarPlayerView: View {
             CoverArt(
                 seed: transport.current?.id ?? "idle",
                 artworkPath: transport.current?.artworkPath,
-                cornerRadius: 8
+                cornerRadius: 8,
+                displaySize: CGSize(width: 44, height: 44)
             )
             .frame(width: 44, height: 44)
             .opacity(hasCurrent ? 1 : 0.35)

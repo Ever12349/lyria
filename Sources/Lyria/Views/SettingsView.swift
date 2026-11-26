@@ -45,9 +45,9 @@ struct SettingsView: View {
                         store.showToast("外观固定为 Deep Space")
                     }
                 }
-                SettingRow(title: "清除指纹缓存", detail: "危险操作 · 旧 id 全部失效，歌单里的旧 id 会变成缺失", danger: true) {
-                    PillButton(title: "清除", danger: true) {
-                        confirmClearFingerprints()
+                SettingRow(title: LibraryCleanupCopy.rowTitle, detail: LibraryCleanupCopy.rowDetail) {
+                    PillButton(title: LibraryCleanupCopy.rowButton) {
+                        store.requestLibraryCleanup()
                     }
                     .disabled(store.scanSession.isRunning)
                 }
@@ -58,16 +58,5 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             store.refreshLaunchAtLogin()
         }
-    }
-
-    private func confirmClearFingerprints() {
-        let alert = NSAlert()
-        alert.messageText = "清除指纹缓存？"
-        alert.informativeText = "旧 id 将全部失效。曲目索引会被清空，播放列表里的旧 id 会显示为文件缺失。磁盘上的音频文件不会删除。"
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "清除")
-        alert.addButton(withTitle: "取消")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        store.clearFingerprints()
     }
 }

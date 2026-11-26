@@ -352,7 +352,8 @@ struct DetailHero<Actions: View>: View {
                 systemImage: systemImage,
                 cornerRadius: 16,
                 circle: circle,
-                elevated: true
+                elevated: true,
+                displaySize: CGSize(width: 160, height: 160)
             )
                 .frame(width: 160, height: 160)
             VStack(alignment: .leading, spacing: 6) {
@@ -551,9 +552,9 @@ struct SettingToggle: View {
 /// page scrolling underneath glow through instead of hitting a hard slab.
 struct LyriaFrostBar: View {
     /// Deep Space opacity at the top edge of the bar.
-    var topWash: CGFloat = 0.92
+    var topWash: CGFloat = 0.70
     /// Deep Space opacity at the bottom edge. Low enough to let frost light through.
-    var bottomWash: CGFloat = 0.38
+    var bottomWash: CGFloat = 0.18
 
     var body: some View {
         ZStack {

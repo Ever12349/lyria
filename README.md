@@ -28,12 +28,20 @@ open Lyria.xcodeproj
 
 选 scheme **Lyria**，本机 Mac，⌘R。曲库数据库在「应用程序支持 / Lyria / library.sqlite」（经 Application Support API 解析，不手写家目录字符串）。
 
-**命令行重编（macOS）**
+**命令行重编 / 打包（macOS）**
+
+完整 `.app`（含图标）请走 Xcode 产物，不要只拷可执行文件：
+
+```bash
+./scripts/package.sh          # Release → 仓库根目录 Lyria.app
+open Lyria.app
+```
+
+仅调试二进制（无资源目录 / 无 Dock 图标）仍可用：
 
 ```bash
 swift build -c debug
-cp .build/debug/Lyria Lyria.app/Contents/MacOS/Lyria
-open Lyria.app
+./scripts/run.sh
 ```
 
 任意 MCP 客户端都走同一条薄桥：指向本二进制绝对路径，参数 `--mcp`。下面以常见的 `mcpServers` JSON 为例（Cursor、Claude Desktop 等配置形状类似，字段名以各客户端文档为准）：

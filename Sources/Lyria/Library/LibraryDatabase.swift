@@ -52,6 +52,11 @@ struct PlaylistBatchAdd: Equatable {
     var skipped: Int
 }
 
+struct PendingLoudness: Sendable {
+    var id: String
+    var path: String
+}
+
 /// Serial SQLite writer. Readers go through the same actor.
 actor LibraryDatabase {
     private let connection = SQLiteConnection()
@@ -100,6 +105,109 @@ actor LibraryDatabase {
         }
         let playlists = try loadPlaylists()
         return LibrarySnapshot(tracks: tracks, artists: artists, albums: albums, playlists: playlists)
+    }
+
+    /// Re-decodes Latin-1 / windows-1252 title, artist, and album strings. Track ids stay.
+    /// Returns true when at least one row changed.
+    func repairTagEncodings() throws -> Bool {
+        var rows: [(
+            id: String,
+            title: String,
+            artist: String,
+            album: String,
+            artistID: String?,
+            albumID: String?,
+            suspect: Bool
+        )] = []
+        try connection.run(
+            """
+            SELECT id, title, artist_name, album_name, artist_id, album_id, encoding_suspect
+            FROM tracks
+            """
+        ) { statement in
+            rows.append((
+                id: SQLiteConnection.text(statement, 0),
+                title: SQLiteConnection.text(statement, 1),
+                artist: SQLiteConnection.text(statement, 2),
+                album: SQLiteConnection.text(statement, 3),
+                artistID: SQLiteConnection.optionalText(statement, 4),
+                albumID: SQLiteConnection.optionalText(statement, 5),
+                suspect: sqlite3_column_int64(statement, 6) != 0
+            ))
+        }
+
+        var changes: [(
+            id: String,
+            title: String,
+            artist: String,
+            album: String,
+            sortName: String,
+            artistID: String?,
+            albumID: String?,
+            suspect: Bool
+        )] = []
+        var albumIDs = Set<String>()
+        for row in rows {
+            let decision = EntityID.decide(title: row.title, artist: row.artist, album: row.album)
+            if decision.normalizedTitle == row.title,
+               decision.normalizedArtist == row.artist,
+               decision.normalizedAlbum == row.album,
+               decision.artistID == row.artistID,
+               decision.albumID == row.albumID,
+               decision.encodingSuspect == row.suspect {
+                continue
+            }
+            changes.append((
+                id: row.id,
+                title: decision.normalizedTitle,
+                artist: decision.normalizedArtist,
+                album: decision.normalizedAlbum,
+                sortName: decision.sortName,
+                artistID: decision.artistID,
+                albumID: decision.albumID,
+                suspect: decision.encodingSuspect
+            ))
+            if let previous = row.albumID { albumIDs.insert(previous) }
+            if let next = decision.albumID { albumIDs.insert(next) }
+        }
+        if changes.isEmpty { return false }
+
+        try connection.transaction {
+            for change in changes {
+                try connection.run(
+                    """
+                    UPDATE tracks SET
+                      title = ?, artist_name = ?, album_name = ?,
+                      artist_id = ?, album_id = ?, encoding_suspect = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    [
+                        .text(change.title),
+                        .text(change.artist),
+                        .text(change.album),
+                        change.artistID.map(SQLValue.text) ?? .null,
+                        change.albumID.map(SQLValue.text) ?? .null,
+                        .int(change.suspect ? 1 : 0),
+                        .int(Self.now),
+                        .text(change.id),
+                    ]
+                )
+                if let artistID = change.artistID, !change.artist.isEmpty {
+                    try connection.run(
+                        """
+                        INSERT INTO artists (id, name, sort_name, track_count) VALUES (?, ?, ?, 0)
+                        ON CONFLICT(id) DO UPDATE SET name = excluded.name, sort_name = excluded.sort_name
+                        """,
+                        [.text(artistID), .text(change.artist), .text(change.sortName)]
+                    )
+                }
+            }
+            for albumID in albumIDs {
+                try refreshAlbum(albumID)
+            }
+            try recomputeCounts()
+        }
+        return true
     }
 
     func setScanRoot(path: String, bookmark: Data?) throws {
@@ -200,12 +308,15 @@ actor LibraryDatabase {
                     mtime = record.mtime
                 }
                 aliases = Array(Set(aliases)).filter { $0 != primary }.sorted()
+                let fileChanged = existing.size != size || existing.mtime != mtime
                 try connection.run(
                     """
                     UPDATE tracks SET
                       path = ?, aliases_json = ?, title = ?, artist_name = ?, album_name = ?,
                       artist_id = ?, album_id = ?, duration_ms = ?, year = ?, size = ?, mtime = ?,
-                      missing = 0, encoding_suspect = ?, icloud_offline = ?, updated_at = ?
+                      missing = 0, encoding_suspect = ?, icloud_offline = ?, updated_at = ?,
+                      integrated_lufs = CASE WHEN ? = 1 THEN NULL ELSE integrated_lufs END,
+                      loudness_ready = CASE WHEN ? = 1 THEN 0 ELSE loudness_ready END
                     WHERE id = ?
                     """,
                     [
@@ -223,6 +334,8 @@ actor LibraryDatabase {
                         .int(record.encodingSuspect ? 1 : 0),
                         .int(record.icloudOffline ? 1 : 0),
                         .int(Self.now),
+                        .int(fileChanged ? 1 : 0),
+                        .int(fileChanged ? 1 : 0),
                         .text(trackID),
                     ]
                 )
@@ -299,7 +412,8 @@ actor LibraryDatabase {
                         try connection.run(
                             """
                             UPDATE tracks
-                            SET path = ?, aliases_json = ?, size = ?, mtime = ?, missing = 0, updated_at = ?
+                            SET path = ?, aliases_json = ?, size = ?, mtime = ?, missing = 0, updated_at = ?,
+                                integrated_lufs = NULL, loudness_ready = 0
                             WHERE id = ?
                             """,
                             [
@@ -525,6 +639,46 @@ actor LibraryDatabase {
         }
     }
 
+    func nextPendingLoudness(preferring preferredID: String?) throws -> PendingLoudness? {
+        var found: PendingLoudness?
+        var values: [SQLValue] = []
+        var preferSQL = ""
+        if let preferredID {
+            preferSQL = "CASE WHEN id = ? THEN 0 ELSE 1 END, "
+            values.append(.text(preferredID))
+        }
+        try connection.run(
+            """
+            SELECT id, path FROM tracks
+            WHERE loudness_ready = 0 AND missing = 0 AND icloud_offline = 0 AND path != ''
+            ORDER BY \(preferSQL)added_at DESC, id
+            LIMIT 1
+            """,
+            values
+        ) { statement in
+            found = PendingLoudness(
+                id: SQLiteConnection.text(statement, 0),
+                path: SQLiteConnection.text(statement, 1)
+            )
+        }
+        return found
+    }
+
+    func saveLoudness(trackID: String, integratedLUFS: Double?) throws {
+        try connection.run(
+            """
+            UPDATE tracks
+            SET integrated_lufs = ?, loudness_ready = 1, updated_at = ?
+            WHERE id = ?
+            """,
+            [
+                integratedLUFS.map(SQLValue.double) ?? .null,
+                .int(Self.now),
+                .text(trackID),
+            ]
+        )
+    }
+
     private struct TrackCore {
         var path: String
         var aliasesJSON: String
@@ -728,7 +882,7 @@ actor LibraryDatabase {
         try connection.run(
             """
             SELECT id, path, title, artist_name, album_name, artist_id, album_id,
-                   duration_ms, missing, encoding_suspect, added_at
+                   duration_ms, missing, encoding_suspect, added_at, integrated_lufs
             FROM tracks
             ORDER BY title COLLATE NOCASE, id
             """
@@ -746,7 +900,8 @@ actor LibraryDatabase {
                 encodingSuspect: sqlite3_column_int64(statement, 9) != 0,
                 path: SQLiteConnection.text(statement, 1),
                 artworkPath: SupportPaths.existingArtwork(trackID: id),
-                addedAt: sqlite3_column_int64(statement, 10)
+                addedAt: sqlite3_column_int64(statement, 10),
+                integratedLUFS: SQLiteConnection.optionalDouble(statement, 11)
             ))
         }
         return tracks
@@ -870,6 +1025,7 @@ actor LibraryDatabase {
 enum SQLValue {
     case text(String)
     case int(Int64)
+    case double(Double)
     case blob(Data)
     case null
 }
@@ -917,6 +1073,13 @@ final class SQLiteConnection: @unchecked Sendable {
             try transaction {
                 try exec(Schema.v3)
                 try exec("PRAGMA user_version = 3")
+            }
+            version = 3
+        }
+        if version < 4 {
+            try transaction {
+                try exec(Schema.v4)
+                try exec("PRAGMA user_version = 4")
             }
         }
     }
@@ -977,6 +1140,12 @@ final class SQLiteConnection: @unchecked Sendable {
         return value
     }
 
+    static func optionalDouble(_ statement: OpaquePointer, _ index: Int32) -> Double? {
+        if sqlite3_column_type(statement, index) == SQLITE_NULL { return nil }
+        let value = sqlite3_column_double(statement, index)
+        return value.isFinite ? value : nil
+    }
+
     static func blob(_ statement: OpaquePointer, _ index: Int32) -> Data? {
         if sqlite3_column_type(statement, index) == SQLITE_NULL { return nil }
         guard let pointer = sqlite3_column_blob(statement, index) else { return nil }
@@ -991,6 +1160,8 @@ final class SQLiteConnection: @unchecked Sendable {
             result = sqlite3_bind_null(statement, index)
         case .int(let int):
             result = sqlite3_bind_int64(statement, index, int)
+        case .double(let value):
+            result = sqlite3_bind_double(statement, index, value)
         case .text(let text):
             result = text.withCString { pointer in
                 sqlite3_bind_text(statement, index, pointer, -1, transient)

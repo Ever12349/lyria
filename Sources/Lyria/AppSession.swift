@@ -9,6 +9,11 @@ struct LibraryRemovalPrompt: Equatable {
     var message: String
 }
 
+struct LibraryCleanupPrompt: Equatable {
+    var title: String
+    var message: String
+}
+
 struct PlaylistComposer: Identifiable, Equatable {
     let id = UUID()
     var suggestedName: String
@@ -29,6 +34,7 @@ final class AppSession: ObservableObject {
     /// True after a click or menu on the current track table. ⌘A is ignored unless this is set.
     var trackTableFocused = false
     @Published var libraryRemovalPrompt: LibraryRemovalPrompt?
+    @Published var libraryCleanupPrompt: LibraryCleanupPrompt?
     @Published var playlistComposer: PlaylistComposer?
     /// Kept beside the prompt so confirm still runs if the dialog clears the prompt first.
     private var libraryRemovalIDs: [String] = []
@@ -83,6 +89,9 @@ final class AppSession: ObservableObject {
         }.store(in: &cancellables)
         library.onToast = { [weak self] message in
             self?.showToast(message)
+        }
+        library.onLoudnessMeasured = { [weak self] id, lufs in
+            Task { await self?.engine.updateLoudness(trackID: id, integratedLUFS: lufs) }
         }
         commands.bind(self)
         mcp.bind(self)
@@ -495,8 +504,33 @@ final class AppSession: ObservableObject {
         }
     }
 
-    func clearFingerprints() {
-        Task { await library.clearFingerprints() }
+    func requestLibraryCleanup() {
+        guard !library.scanSession.isRunning else { return }
+        libraryCleanupPrompt = LibraryCleanupPrompt(
+            title: LibraryCleanupCopy.confirmTitle,
+            message: LibraryCleanupCopy.confirmMessage
+        )
+    }
+
+    func commitClearThumbnails() {
+        libraryCleanupPrompt = nil
+        guard !library.scanSession.isRunning else { return }
+        SupportPaths.thumbnails.invalidateAll()
+        showToast(LibraryCleanupCopy.thumbnailsClearedToast)
+    }
+
+    func commitClearLibrary() {
+        libraryCleanupPrompt = nil
+        guard !library.scanSession.isRunning else { return }
+        Task {
+            await engine.clearQueue()
+            let cleared = await library.clearLibraryIndex()
+            showToast(
+                cleared
+                    ? LibraryCleanupCopy.libraryClearedToast
+                    : LibraryCleanupCopy.libraryClearFailedToast
+            )
+        }
     }
 
     /// Dashed card. The name dialog opens the new playlist and does not add tracks.
@@ -745,6 +779,7 @@ final class AppSession: ObservableObject {
         case .state(let snapshot):
             transport.apply(snapshot)
             queueState.apply(snapshot)
+            library.preferLoudness(transport.current?.id)
         case .position(let ms):
             transport.applyPosition(ms)
         case .volume(let value):
@@ -786,6 +821,7 @@ final class AppSession: ObservableObject {
             navigation = nav
             persistNavigation()
         }
+        Task { await engine.syncLoudness(from: tracks) }
     }
 
     private func stampPlaylist(_ id: String) {
