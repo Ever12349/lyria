@@ -546,22 +546,16 @@ struct SettingToggle: View {
     }
 }
 
-/// Within-window frost plus a Deep Space wash. Does not use behind-window vibrancy.
-/// The wash is a vertical gradient: nearly solid at the top so the title reads
-/// against a calm surface, thinning toward the bottom edge so the frost and the
-/// page scrolling underneath glow through instead of hitting a hard slab.
-/// A mask fades the whole stack (frost + wash) so content can show through at the bottom.
+/// Within-window frost plus a light Deep Space wash. Does not use behind-window vibrancy.
+///
+/// The `NSVisualEffectView` must stay unmasked — masking it flattens the blur into
+/// a dull slab. Soft fade into the page comes only from the wash gradient thinning
+/// toward the bottom, so scrolling content stays readable under a calm title surface.
 struct LyriaFrostBar: View {
-    /// Deep Space opacity at the top edge of the bar.
-    var topWash: CGFloat = 0.70
-    /// Deep Space opacity at the bottom edge. Low enough to let frost light through.
-    var bottomWash: CGFloat = 0.18
-    /// Alpha of the frost+wash stack at the top edge.
-    var topAlpha: CGFloat = 1.0
-    /// Alpha around the mid stop — still mostly solid past the traffic lights.
-    var midAlpha: CGFloat = 0.85
-    /// Alpha at the bottom edge — 0 clears the bar into the page.
-    var bottomAlpha: CGFloat = 0.0
+    /// Deep Space opacity at the top edge — enough for title contrast, thin enough for frost.
+    var topWash: CGFloat = 0.42
+    /// Deep Space opacity at the bottom edge — mostly frost so rows glow through.
+    var bottomWash: CGFloat = 0.08
 
     var body: some View {
         ZStack {
@@ -569,7 +563,6 @@ struct LyriaFrostBar: View {
             LinearGradient(
                 stops: [
                     .init(color: LyriaTheme.background.opacity(topWash), location: 0),
-                    // Hold near-solid a little past the traffic-light band, then fall away.
                     .init(color: LyriaTheme.background.opacity(midWash), location: 0.55),
                     .init(color: LyriaTheme.background.opacity(bottomWash), location: 1)
                 ],
@@ -577,21 +570,9 @@ struct LyriaFrostBar: View {
                 endPoint: .bottom
             )
         }
-        .mask(
-            LinearGradient(
-                stops: [
-                    .init(color: .black.opacity(topAlpha), location: 0),
-                    .init(color: .black.opacity(midAlpha), location: 0.55),
-                    .init(color: .black.opacity(bottomAlpha), location: 1)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
         .allowsHitTesting(false)
     }
 
-    /// Weighted toward the top so the fade eases in rather than ramping linearly.
     private var midWash: CGFloat {
         topWash - (topWash - bottomWash) * 0.45
     }
@@ -604,10 +585,12 @@ private final class PassthroughVisualEffectView: NSVisualEffectView {
 private struct WithinWindowFrost: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = PassthroughVisualEffectView()
+        // `.headerView` + withinWindow blurs content in this window, not the desktop wallpaper.
         view.material = .headerView
         view.blendingMode = .withinWindow
         view.state = .active
-        view.isEmphasized = true
+        // Emphasized header material reads almost solid; keep it soft for glass.
+        view.isEmphasized = false
         return view
     }
 
