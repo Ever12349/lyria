@@ -739,10 +739,25 @@ enum TitlebarPassthroughLayout {
             if name.contains("NSScrollPocket") || name.contains("BackdropView") || name.contains("WithinWindowFrost") {
                 return true
             }
+            // Keep-alive pages each live in their own NSHostingView. On the
+            // library page that host's table sits below the 32pt top safe area,
+            // so the upper title row hits the page host itself. It is page
+            // background, not a control: let the system title bar zoom.
+            if isKeepAlivePageHost(v) {
+                return true
+            }
             if isHostingBoundary(v.superview) { return false }
             current = v.superview
         }
         return false
+    }
+
+    /// A per-page `NSHostingView` mounted directly in `KeepAlivePageContainer`.
+    /// The root window hosting view (which owns the title-row back / plus
+    /// buttons) is not a child of that container, so it still keeps its clicks.
+    private static func isKeepAlivePageHost(_ view: NSView) -> Bool {
+        guard view.superview is KeepAlivePageContainer else { return false }
+        return NSStringFromClass(type(of: view)).contains("NSHostingView")
     }
 
     private static func isHostingBoundary(_ view: NSView?) -> Bool {

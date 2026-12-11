@@ -76,6 +76,7 @@
 		A1C10000000000000000010C /* AddToPlaylistMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C10000000000000000000C /* AddToPlaylistMenu.swift */; };
 		A1C10000000000000000010D /* PlaylistNameDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C10000000000000000000D /* PlaylistNameDialog.swift */; };
 		A1C10000000000000000010E /* CoverArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C10000000000000000000E /* CoverArt.swift */; };
+		A1C10000000000000000010F /* KeepAlivePageHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C10000000000000000000F /* KeepAlivePageHost.swift */; };
 		A1C0000000000000000000C2 /* PlaylistArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000C1 /* PlaylistArtwork.swift */; };
 		A1C0000000000000000000C4 /* PlaylistArtworkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000C3 /* PlaylistArtworkTests.swift */; };
 		E1E000000000000000000011 /* PlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1E000000000000000000001 /* PlaybackEngine.swift */; };
@@ -184,6 +185,7 @@
 		A1C10000000000000000000C /* AddToPlaylistMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddToPlaylistMenu.swift; sourceTree = "<group>"; };
 		A1C10000000000000000000D /* PlaylistNameDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistNameDialog.swift; sourceTree = "<group>"; };
 		A1C10000000000000000000E /* CoverArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverArt.swift; sourceTree = "<group>"; };
+		A1C10000000000000000000F /* KeepAlivePageHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeepAlivePageHost.swift; sourceTree = "<group>"; };
 		A1C0000000000000000000C1 /* PlaylistArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistArtwork.swift; sourceTree = "<group>"; };
 		A1C0000000000000000000C3 /* PlaylistArtworkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistArtworkTests.swift; sourceTree = "<group>"; };
 		E1E000000000000000000001 /* PlaybackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackEngine.swift; sourceTree = "<group>"; };
@@ -308,6 +310,7 @@
 				75F41FD029144B698CEC20E5 /* SidebarView.swift */,
 				213A5EEDCC8E42338D9A1144 /* ShellControls.swift */,
 				A1C10000000000000000000E /* CoverArt.swift */,
+				A1C10000000000000000000F /* KeepAlivePageHost.swift */,
 				560ABC61B9F440318D9E57B2 /* TrackTable.swift */,
 				A1C10000000000000000000B /* TrackTableView.swift */,
 				597CCA83E4DF462AB4AE0CCD /* LibraryView.swift */,
@@ -535,6 +538,7 @@
 				3FCCFAE05AEC4DD096BD0DC4 /* SidebarView.swift in Sources */,
 				174EEB68D25F451D9D6F5F9F /* ShellControls.swift in Sources */,
 				A1C10000000000000000010E /* CoverArt.swift in Sources */,
+				A1C10000000000000000010F /* KeepAlivePageHost.swift in Sources */,
 				8B66152888F4490FAE28F53A /* TrackTable.swift in Sources */,
 				A1C10000000000000000010B /* TrackTableView.swift in Sources */,
 				D432588F094D4D038672857D /* LibraryView.swift in Sources */,

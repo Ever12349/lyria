@@ -283,66 +283,12 @@ struct ContentView: View {
     }
 
     private var page: some View {
-        ZStack {
-            ForEach(NavItem.allCases) { item in
-                mountedSection(item)
-            }
-            if store.isSearching {
-                SearchResultsView()
-                    .environment(\.trackTableIsVisible, true)
-            }
-        }
-    }
-
-    private func mountedSection(_ item: NavItem) -> some View {
-        let routes = store.routes(in: item)
-        let active = store.currentSection == item && !store.isSearching
-        return ZStack {
-            ForEach(routes, id: \.stackKey) { route in
-                routePage(route)
-                    .environment(\.trackTableIsVisible, active && route == routes.last)
-                    .id(store.pageIdentity(item, route))
-                    .opacity(active && route == routes.last ? 1 : 0)
-                    .allowsHitTesting(active && route == routes.last)
-                    .accessibilityHidden(!active || route != routes.last)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .allowsHitTesting(active)
-        .accessibilityHidden(!active)
-    }
-
-    @ViewBuilder
-    private func routePage(_ route: AppRoute) -> some View {
-        switch route {
-        case .library:
-            if store.visibleTracks.isEmpty {
-                LibraryEmptyView()
-            } else {
-                LibraryView()
-            }
-        case .artists:
-            ArtistsView()
-        case .artist(let id):
-            ArtistDetailView(artistID: id)
-        case .albums:
-            AlbumsView()
-        case .album(let id):
-            AlbumDetailView(albumID: id)
-        case .playlists:
-            PlaylistsView()
-        case .playlist(let id):
-            PlaylistDetailView(playlistID: id)
-        case .settings:
-            SettingsView()
-        }
+        KeepAlivePageHost()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var chromeTop: CGFloat {
-        CGFloat(ChromeLayout.chromeTop(
-            showsScanProgress: showsScanProgress,
-            showsPinnedColumnHeader: showsPinnedColumnHeader
-        ))
+        LyriaChromeMetrics.topInset(for: store)
     }
 
     private var showsPinnedColumnHeader: Bool {
@@ -531,6 +477,37 @@ private enum KeyMonitor {
         if NSApp.mainWindow?.attachedSheet != nil { return true }
         if let key = NSApp.keyWindow, let main = NSApp.mainWindow, key != main { return true }
         return false
+    }
+}
+
+/// Single switch for mounted route content. Keep-alive hosts call this; do not duplicate.
+struct LyriaRoutePage: View {
+    let route: AppRoute
+    @EnvironmentObject private var store: AppSession
+
+    var body: some View {
+        switch route {
+        case .library:
+            if store.visibleTracks.isEmpty {
+                LibraryEmptyView()
+            } else {
+                LibraryView()
+            }
+        case .artists:
+            ArtistsView()
+        case .artist(let id):
+            ArtistDetailView(artistID: id)
+        case .albums:
+            AlbumsView()
+        case .album(let id):
+            AlbumDetailView(albumID: id)
+        case .playlists:
+            PlaylistsView()
+        case .playlist(let id):
+            PlaylistDetailView(playlistID: id)
+        case .settings:
+            SettingsView()
+        }
     }
 }
 

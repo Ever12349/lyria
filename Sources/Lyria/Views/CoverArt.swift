@@ -18,7 +18,7 @@ struct CoverArt: View {
     var elevated = false
     /// When set, decode at this size and skip measuring the on-screen frame.
     var displaySize: CGSize? = nil
-    /// When set with a measured frame, pick the thumbnail bucket from this edge instead of the laid-out size.
+    /// When set, pick the thumbnail bucket from this edge instead of the laid-out size.
     var decodeEdge: CGFloat? = nil
     @Environment(\.displayScale) private var displayScale
 
@@ -31,21 +31,19 @@ struct CoverArt: View {
             .fill(LyriaTheme.coverGradient(seed: seed))
             .overlay {
                 if let displaySize {
-                    coverContent(
+                    sizedCoverContent(
                         paths: paths,
                         width: displaySize.width,
                         height: displaySize.height,
                         decodeEdge: decodeEdge ?? max(displaySize.width, displaySize.height)
                     )
                 } else {
-                    GeometryReader { geo in
-                        coverContent(
-                            paths: paths,
-                            width: geo.size.width,
-                            height: geo.size.height,
-                            decodeEdge: decodeEdge ?? max(geo.size.width, geo.size.height)
-                        )
-                    }
+                    // Fill the parent-proposed frame. No GeometryReader — decode uses
+                    // the caller’s edge (grid cards pass 220) or the grid default.
+                    flexibleCoverContent(
+                        paths: paths,
+                        decodeEdge: decodeEdge ?? CoverArtMetrics.gridCardEdge
+                    )
                 }
             }
             .clipShape(shape)
@@ -68,7 +66,7 @@ struct CoverArt: View {
     }
 
     @ViewBuilder
-    private func coverContent(
+    private func sizedCoverContent(
         paths: [String],
         width: CGFloat,
         height: CGFloat,
@@ -119,6 +117,97 @@ struct CoverArt: View {
             .frame(width: width, height: height, alignment: .topLeading)
         }
     }
+
+    @ViewBuilder
+    private func flexibleCoverContent(paths: [String], decodeEdge: CGFloat) -> some View {
+        if paths.isEmpty {
+            CoverArtImage(
+                artworkPath: nil,
+                systemImage: systemImage,
+                showsIcon: true,
+                width: nil,
+                height: nil,
+                decodeEdge: decodeEdge,
+                displayScale: displayScale
+            )
+        } else if paths.count == 1 {
+            CoverArtImage(
+                artworkPath: paths[0],
+                systemImage: systemImage,
+                showsIcon: true,
+                width: nil,
+                height: nil,
+                decodeEdge: decodeEdge,
+                displayScale: displayScale
+            )
+        } else {
+            flexibleCollage(paths: paths, decodeEdge: decodeEdge)
+        }
+    }
+
+    /// Equal left/right and top/bottom splits — no GeometryReader, no absolute offsets.
+    /// Tile decode edges come from `PlaylistArtwork.tiles` at the fixed decode edge so
+    /// proportions match the old `tileEdge * (decodeEdge / layoutEdge)` math on a square.
+    @ViewBuilder
+    private func flexibleCollage(paths: [String], decodeEdge: CGFloat) -> some View {
+        let decodeTiles = PlaylistArtwork.tiles(count: paths.count, edge: Double(decodeEdge))
+        switch paths.count {
+        case 2:
+            HStack(spacing: 0) {
+                collageTile(path: paths[0], decodeTile: decodeTiles[safe: 0], decodeEdge: decodeEdge)
+                collageTile(path: paths[1], decodeTile: decodeTiles[safe: 1], decodeEdge: decodeEdge)
+            }
+        case 3:
+            HStack(spacing: 0) {
+                collageTile(path: paths[0], decodeTile: decodeTiles[safe: 0], decodeEdge: decodeEdge)
+                VStack(spacing: 0) {
+                    collageTile(path: paths[1], decodeTile: decodeTiles[safe: 1], decodeEdge: decodeEdge)
+                    collageTile(path: paths[2], decodeTile: decodeTiles[safe: 2], decodeEdge: decodeEdge)
+                }
+            }
+        case 4:
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    collageTile(path: paths[0], decodeTile: decodeTiles[safe: 0], decodeEdge: decodeEdge)
+                    collageTile(path: paths[1], decodeTile: decodeTiles[safe: 1], decodeEdge: decodeEdge)
+                }
+                HStack(spacing: 0) {
+                    collageTile(path: paths[2], decodeTile: decodeTiles[safe: 2], decodeEdge: decodeEdge)
+                    collageTile(path: paths[3], decodeTile: decodeTiles[safe: 3], decodeEdge: decodeEdge)
+                }
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func collageTile(
+        path: String,
+        decodeTile: ArtworkTileRect?,
+        decodeEdge: CGFloat
+    ) -> some View {
+        let tileDecode: CGFloat = {
+            guard let decodeTile else { return decodeEdge / 2 }
+            return CGFloat(max(decodeTile.width, decodeTile.height))
+        }()
+        return CoverArtImage(
+            artworkPath: path,
+            systemImage: systemImage,
+            showsIcon: false,
+            width: nil,
+            height: nil,
+            decodeEdge: tileDecode,
+            displayScale: displayScale
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
+    }
 }
 
 /// Decoded `NSImage` for a thumb token. Avoids re-parsing JPEG on every body pass.
@@ -126,13 +215,14 @@ private enum CoverArtDecodedCache {
     static let images = NSCache<NSString, NSImage>()
 }
 
-/// Measures itself and asks the thumbnail cache for that bucket. A memory hit is drawn in this body.
+/// Draws a thumb (or placeholder). Fixed `width`/`height` keep the old sized path;
+/// nil fills the parent. Placeholder scales with the card — no GeometryReader.
 private struct CoverArtImage: View {
     var artworkPath: String?
     var systemImage: String
     var showsIcon: Bool
-    var width: CGFloat
-    var height: CGFloat
+    var width: CGFloat?
+    var height: CGFloat?
     var decodeEdge: CGFloat
     var displayScale: CGFloat
     @State private var artwork: NSImage?
@@ -146,20 +236,44 @@ private struct CoverArtImage: View {
         )
         let taskID = request?.key.token ?? ""
         let shown = image(request: request, taskID: taskID)
-        ZStack {
+        let content = ZStack {
             if let shown {
                 Image(nsImage: shown)
                     .resizable()
                     .scaledToFill()
             } else if showsIcon {
-                Image(systemName: systemImage)
-                    .font(.system(size: max(11, width * 0.28), weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
+                placeholderIcon
             }
         }
-        .frame(width: width, height: height)
+        Group {
+            if let width, let height {
+                content.frame(width: width, height: height)
+            } else {
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+            }
+        }
         .task(id: taskID) {
             await load(request, taskID: taskID)
+        }
+    }
+
+    @ViewBuilder
+    private var placeholderIcon: some View {
+        if let width, let height {
+            Image(systemName: systemImage)
+                .font(.system(size: max(11, width * 0.28), weight: .semibold))
+                .foregroundStyle(.white.opacity(0.92))
+                .frame(width: width, height: height)
+        } else {
+            // ~0.28 of the card edge, same ratio as the sized font path, without measuring.
+            Image(systemName: systemImage)
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(.white.opacity(0.92))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .scaleEffect(0.28)
         }
     }
 

@@ -3,7 +3,7 @@ import SwiftUI
 struct AlbumsView: View {
     @EnvironmentObject private var store: AppSession
 
-    private let columns = [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 16)]
+    private let columns = [GridItem(.adaptive(minimum: 168, maximum: 168), spacing: 16)]
 
     var body: some View {
         ScrollView {
