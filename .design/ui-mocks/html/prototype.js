@@ -107,7 +107,8 @@ ALBUMS.forEach((album) => {
 
 const state = {
   scene: "app",
-  nav: "library",
+  nav: "catalog",
+  catalogGenre: "全部",
   detail: null,
   libraryEmpty: false,
   query: "",
@@ -176,7 +177,7 @@ function trackById(id) {
 }
 
 function albumById(id) {
-  return ALBUMS.find((album) => album.id === id) || null;
+  return ALBUMS.find((album) => album.id === id) || CATALOG_EXTRA.find((album) => album.id === id) || null;
 }
 
 function playlistById(id) {
@@ -243,19 +244,19 @@ function syncIdle() {
 function hashFor() {
   if (state.scene === "menubar") return "#/menubar";
   if (state.scene === "chrome") return "#/chrome";
-  if (state.query.trim()) return "#/library";
+  if (state.query.trim()) return "#/catalog";
   if (state.detail) return `#/${state.detail.type}/${state.detail.id}`;
   if (state.libraryEmpty && state.nav === "library") return "#/empty-library";
   return `#/${state.nav}`;
 }
 
 function applyHash() {
-  const raw = (location.hash || "#/library").replace(/^#\/?/, "");
+  const raw = (location.hash || "#/catalog").replace(/^#\/?/, "");
   const [kind, id] = raw.split("/");
   state.scene = "app";
   state.detail = null;
   state.libraryEmpty = false;
-  state.nav = "library";
+  state.nav = "catalog";
   if (kind === "menubar") state.scene = "menubar";
   else if (kind === "chrome") state.scene = "chrome";
   else if (kind === "empty-library") {
@@ -267,10 +268,13 @@ function applyHash() {
   } else if (kind === "album" && albumById(id)) {
     state.nav = "albums";
     state.detail = { type: "album", id };
+  } else if (kind === "catalog-album" && albumById(id)) {
+    state.nav = "catalog";
+    state.detail = { type: "catalog-album", id };
   } else if (kind === "playlist" && playlistById(id)) {
     state.nav = "playlists";
     state.detail = { type: "playlist", id };
-  } else if (["library", "artists", "albums", "playlists", "settings"].includes(kind)) {
+  } else if (["library", "catalog", "artists", "albums", "playlists", "settings"].includes(kind)) {
     state.nav = kind;
   }
 }
@@ -427,7 +431,7 @@ function removeFromLibrary(id) {
   state.removedIds.push(id);
   if (state.selectedId === id) state.selectedId = null;
   state.menu = null;
-  toast(`已从曲库移除「${track.cn}」`);
+  toast(`已从我的音乐移除「${track.cn}」`);
   render();
 }
 
@@ -536,7 +540,7 @@ function openDetail(type, id) {
   if (input) input.value = "";
   returnTo = null;
   state.renaming = null;
-  const nav = type === "artist" ? "artists" : type === "album" ? "albums" : "playlists";
+  const nav = type === "artist" ? "artists" : type === "album" ? "albums" : type === "catalog-album" ? "catalog" : "playlists";
   navigate({ scene: "app", nav, detail: { type, id } });
 }
 
@@ -720,9 +724,9 @@ function searchEmptyHTML(query) {
 function emptyLibraryHTML() {
   return `<div class="empty">
     <div class="empty-mark">${icon("disc")}</div>
-    <h2>曲库为空</h2>
+    <h2>我的音乐为空</h2>
     <p>添加本地音乐文件夹后，Lyria 会扫描并建立指纹索引。</p>
-    <button type="button" class="btn primary" data-action="restore-library" style="margin-top:8px">添加曲库路径…</button>
+    <button type="button" class="btn primary" data-action="restore-library" style="margin-top:8px">添加我的音乐路径…</button>
   </div>`;
 }
 
@@ -807,7 +811,7 @@ function playlistDetailHTML(playlist) {
       </div>
       <div class="empty" style="height:220px">
         <h2>还没有曲目</h2>
-        <p>从曲库把喜欢的歌拖进来，或点「添加曲目」。</p>
+        <p>从我的音乐把喜欢的歌拖进来，或点「添加曲目」。</p>
       </div>`;
   }
   return `<div class="hero">
@@ -836,30 +840,176 @@ function detailHTML() {
     const album = albumById(id);
     return album ? albumDetailHTML(album) : emptyBlock("找不到专辑", "这个专辑卡片不在样例数据里。");
   }
+  if (type === "catalog-album") {
+    const album = albumById(id);
+    return album ? catalogAlbumDetailHTML(album) : emptyBlock("找不到专辑", "这张专辑不在样例资料里。");
+  }
   const playlist = playlistById(id);
   return playlist ? playlistDetailHTML(playlist) : emptyBlock("找不到播放列表", "这个播放列表已经删除。");
 }
 
 function settingsHTML() {
   const manage = state.manageOpen
-    ? `<div class="mini-pop"><button type="button" data-action="${state.libraryEmpty ? "restore-library" : "preview-empty"}">${state.libraryEmpty ? "恢复示例曲库" : "查看空曲库"}</button></div>`
+    ? `<div class="mini-pop"><button type="button" data-action="${state.libraryEmpty ? "restore-library" : "preview-empty"}">${state.libraryEmpty ? "恢复示例" : "查看空的我的音乐"}</button></div>`
     : "";
   const cleanup = state.cleanupOpen
     ? `<div class="mini-pop cleanup-pop">
-        <div class="cleanup-msg">「仅清除封面缩略图」只删显示缓存。「清空曲库」会清空索引与封面，不删音频；播放与队列也会停下并清空。</div>
+        <div class="cleanup-msg">「仅清除封面缩略图」只删显示缓存。「清空我的音乐」会清空索引与封面，不删音频；播放与队列也会停下并清空。</div>
         <button type="button" data-action="clear-thumbnails">仅清除封面缩略图</button>
-        <button type="button" class="danger" data-action="clear-library">清空曲库</button>
+        <button type="button" class="danger" data-action="clear-library">清空我的音乐</button>
         <button type="button" data-action="cleanup-cancel">取消</button>
       </div>`
     : "";
   return `<div class="settings">
-    <div class="setting"><div class="l"><div class="n">曲库路径</div><div class="d">~/Music/Lyria · 添加 / 移除文件夹后自动扫描</div></div><button type="button" class="btn" data-action="manage">管理…</button>${manage}</div>
-    <div class="setting"><div class="l"><div class="n">重新扫描曲库</div><div class="d">按路径指纹重建索引，不改动文件</div></div><button type="button" class="btn" data-action="scan">${state.scanning ? "正在扫描…" : "立即扫描"}</button></div>
+    <div class="setting"><div class="l"><div class="n">我的音乐路径</div><div class="d">~/Music/Lyria · 添加 / 移除文件夹后自动扫描</div></div><button type="button" class="btn" data-action="manage">管理…</button>${manage}</div>
+    <div class="setting"><div class="l"><div class="n">重新扫描我的音乐</div><div class="d">按路径指纹重建索引，不改动文件</div></div><button type="button" class="btn" data-action="scan">${state.scanning ? "正在扫描…" : "立即扫描"}</button></div>
     <div class="setting"><div class="l"><div class="n">本地 HTTP API</div><div class="d">可选，默认关闭 · 端口 17890</div></div><button type="button" class="toggle${state.httpOn ? "" : " off"}" data-action="toggle-http" aria-pressed="${state.httpOn}" aria-label="本地 HTTP API"></button></div>
     <div class="setting"><div class="l"><div class="n">登录时启动</div><div class="d">登录 Mac 后自动打开 Lyria</div></div><button type="button" class="toggle${state.launchOn ? "" : " off"}" data-action="toggle-launch" aria-pressed="${state.launchOn}" aria-label="登录时启动"></button></div>
     <div class="setting"><div class="l"><div class="n">外观 · Deep Space</div><div class="d">左右栏同色深空底，无壁纸吸色 vibrancy</div></div><div class="btn">当前主题</div></div>
-    <div class="setting"><div class="l"><div class="n">清理本地数据</div><div class="d">可清除封面缩略图，或清空曲库（不删音频文件）</div></div><button type="button" class="btn" data-action="cleanup" ${state.scanning ? "disabled" : ""}>清理…</button>${cleanup}</div>
+    <div class="setting"><div class="l"><div class="n">清理本地数据</div><div class="d">可清除封面缩略图，或清空我的音乐（不删音频文件）</div></div><button type="button" class="btn" data-action="cleanup" ${state.scanning ? "disabled" : ""}>清理…</button>${cleanup}</div>
   </div>`;
+}
+
+
+const CATALOG_GENRES = ["全部", "流行", "华语流行", "粤语流行", "摇滚", "电子", "嘻哈", "爵士", "古典", "民谣", "金属", "R&B", "灵魂", "布鲁斯", "乡村", "朋克"];
+const CATALOG_HOME_GENRES = ["流行", "华语流行", "摇滚", "电子", "嘻哈", "爵士"];
+const CATALOG_EXTRA = [
+  { id: "neonpop", name: "霓虹告白", artist: "Lumen", artistId: "lumen", year: "2024" },
+  { id: "aftersun", name: "日落后", artist: "Nova Relay", artistId: "nova", year: "2023" },
+  { id: "citylight", name: "城市灯", artist: "Dreamscape", artistId: "dreamscape", year: "2022" },
+  { id: "southwind", name: "南方来信", artist: "朴树", artistId: "pushu", year: "2017" },
+  { id: "river", name: "江上", artist: "Aurora Line", artistId: "aurora", year: "2021" },
+  { id: "harbourcn", name: "维港夜", artist: "Beyond", artistId: "beyond", year: "1991" },
+  { id: "tram", name: "叮叮车", artist: "Neon Harbor", artistId: "neon", year: "2019" },
+  { id: "pearl", name: "珍珠", artist: "Glass Ocean", artistId: "glass", year: "2020" },
+  { id: "block", name: "街区", artist: "Static Garden", artistId: "staticg", year: "2022" },
+  { id: "lowend", name: "低频", artist: "Tide Theory", artistId: "tide", year: "2024" },
+  { id: "cypher", name: "即兴", artist: "Northroom", artistId: "north", year: "2021" },
+  { id: "nocturne", name: "夜曲集", artist: "Void Choir", artistId: "void", year: "2018" },
+  { id: "sonata", name: "奏鸣", artist: "Lumen", artistId: "lumen", year: "2016" },
+  { id: "quartet", name: "四重奏", artist: "Lantern Kids", artistId: "lantern", year: "2015" },
+  { id: "iron", name: "铁轨", artist: "Void Choir", artistId: "void", year: "2014" },
+  { id: "anvil", name: "砧声", artist: "Static Garden", artistId: "staticg", year: "2019" },
+  { id: "velvet", name: "丝绒", artist: "Aurora Line", artistId: "aurora", year: "2020" },
+  { id: "latecall", name: "晚间来电", artist: "Neon Harbor", artistId: "neon", year: "2022" },
+  { id: "warmth", name: "暖调", artist: "Dreamscape", artistId: "dreamscape", year: "2018" },
+  { id: "choirsoul", name: "合唱夜", artist: "Void Choir", artistId: "void", year: "2021" },
+  { id: "delta", name: "河口", artist: "Tide Theory", artistId: "tide", year: "2017" },
+  { id: "porch", name: "门廊", artist: "The Paper Kites", artistId: "paper", year: "2016" },
+  { id: "dustroad", name: "土路", artist: "Northroom", artistId: "north", year: "2018" },
+  { id: "loud", name: "失真", artist: "M83", artistId: "m83", year: "2008" },
+  { id: "garage", name: "车库", artist: "Static Garden", artistId: "staticg", year: "2013" },
+];
+const CATALOG_GENRE = {
+  edge: "电子", radio: "电子", cloud: "电子", orbit: "电子", letters: "电子", nova: "电子", voyager: "电子", hurry: "电子",
+  forest: "摇滚", woods: "摇滚", silence: "摇滚", echo: "摇滚",
+  dust: "流行", prism: "流行", neonpop: "流行", aftersun: "流行", citylight: "流行",
+  ordinary: "华语流行", y2k: "华语流行", southwind: "华语流行", river: "华语流行",
+  harbourcn: "粤语流行", tram: "粤语流行", pearl: "粤语流行",
+  block: "嘻哈", lowend: "嘻哈", cypher: "嘻哈",
+  tide: "爵士", glass: "爵士", harbor: "爵士", static: "爵士",
+  nocturne: "古典", sonata: "古典", quartet: "古典",
+  kites: "民谣", emma: "民谣", lantern: "民谣", north: "民谣",
+  iron: "金属", anvil: "金属",
+  velvet: "R&B", latecall: "R&B",
+  warmth: "灵魂", choirsoul: "灵魂",
+  delta: "布鲁斯",
+  porch: "乡村", dustroad: "乡村",
+  loud: "朋克", garage: "朋克",
+};
+const CATALOG_HOT = ["edge", "radio", "forest", "ordinary", "voyager", "dust", "cloud", "emma"];
+
+function catalogGenreOf(id) {
+  return CATALOG_GENRE[id] || "流行";
+}
+
+function catalogPool() {
+  return ALBUMS.concat(CATALOG_EXTRA);
+}
+
+function catalogAlbums(genre) {
+  const all = catalogPool();
+  return genre && genre !== "全部" ? all.filter((album) => catalogGenreOf(album.id) === genre) : all;
+}
+
+function catalogCard(album) {
+  return `<button type="button" class="card catalog-card" data-action="open-catalog-album" data-id="${album.id}">
+    <div class="art" style="${coverStyle(album.id)}"></div>
+    <div class="body"><div class="name">${esc(album.name)}</div><div class="sub">${esc(album.artist)}</div></div>
+  </button>`;
+}
+
+function catalogHTML() {
+  const genre = state.catalogGenre || "全部";
+  const chips = CATALOG_GENRES.map((name) => `<button type="button" class="genre-chip${name === genre ? " on" : ""}" data-action="catalog-genre" data-genre="${name}">${name}</button>`).join("");
+  const pool = catalogAlbums(genre);
+  const hotIds = CATALOG_HOT.filter((id) => pool.some((album) => album.id === id));
+  const hot = hotIds.map(albumById).filter(Boolean);
+  const lead = hot[0] || pool[0];
+  const ranked = (hot.length ? hot : pool).slice(1, 5);
+  const feature = lead ? `<div class="catalog-feature">
+      <button type="button" class="catalog-spotlight" data-action="open-catalog-album" data-id="${lead.id}" style="${coverStyle(lead.id)}">
+        <div class="catalog-spotlight-shade"></div>
+        <div class="catalog-spotlight-copy">
+          <div class="catalog-kicker">热门 · ${esc(catalogGenreOf(lead.id))}</div>
+          <div class="catalog-spotlight-name">${esc(lead.name)}</div>
+          <div class="catalog-spotlight-sub">${esc(lead.artist)} · ${esc(lead.year)}</div>
+        </div>
+      </button>
+      <div class="catalog-rank">
+        <div class="catalog-rank-head">热门排行</div>
+        ${ranked.map((album, index) => `<button type="button" class="catalog-rank-row" data-action="open-catalog-album" data-id="${album.id}">
+          <span class="catalog-rank-n">${index + 2}</span>
+          <span class="catalog-rank-art" style="${coverStyle(album.id)}"></span>
+          <span class="catalog-rank-text"><span class="name">${esc(album.name)}</span><span class="sub">${esc(album.artist)}</span></span>
+          <span class="catalog-rank-genre">${esc(catalogGenreOf(album.id))}</span>
+        </button>`).join("")}
+      </div>
+    </div>` : "";
+
+  let body = "";
+  if (genre === "全部") {
+    body = CATALOG_HOME_GENRES.map((name) => {
+      const albums = catalogAlbums(name);
+      if (!albums.length) return "";
+      return `<section class="catalog-section">
+        <div class="catalog-section-head"><h2>${name}</h2><span>${albums.length} 张专辑</span></div>
+        <div class="catalog-shelf">${albums.map(catalogCard).join("")}</div>
+      </section>`;
+    }).join("");
+  } else {
+    body = pool.length ? `<section class="catalog-section">
+      <div class="catalog-section-head"><h2>${genre}</h2><span>${pool.length} 张专辑</span></div>
+      <div class="catalog-grid">${pool.map(catalogCard).join("")}</div>
+    </section>` : `<div class="empty" style="height:180px"><h2>这个分类暂时没有专辑</h2></div>`;
+  }
+  return `<div class="catalog"><div class="genre-row">${chips}</div>${feature}${body}</div>`;
+}
+
+function catalogAlbumDetailHTML(album) {
+  const tracks = tracksOfAlbum(album);
+  const rows = tracks.map((track, index) => `<div class="catalog-track"><span class="n">${index + 1}</span><span class="cn">${esc(track.cn)}</span><span class="dur">${fmt(track.duration)}</span></div>`).join("");
+  return `<div class="hero">
+      <div class="big-art" style="${coverStyle(album.id)}"></div>
+      <div class="info">
+        <div class="catalog-kicker">${esc(catalogGenreOf(album.id))}</div>
+        <h1>${esc(album.name)}</h1>
+        <div class="sub">${esc(album.artist)} · ${esc(album.year)} · ${tracks.length} 首</div>
+        <div class="catalog-note">资料来自 MusicBrainz，这里只看资料，不播放在线音频。</div>
+      </div>
+    </div>
+    <div class="catalog-tracks">${rows || `<div class="empty" style="height:140px"><h2>还没有曲目资料</h2></div>`}</div>
+    ${relatedCatalogHTML(album)}`;
+}
+
+function relatedCatalogHTML(album) {
+  const genre = catalogGenreOf(album.id);
+  const related = catalogPool().filter((item) => item.id !== album.id && catalogGenreOf(item.id) === genre).slice(0, 6);
+  if (!related.length) return "";
+  return `<section class="catalog-section" style="margin-top:22px">
+    <div class="catalog-section-head"><h2>同流派 · ${esc(genre)}</h2><span>${related.length} 张</span></div>
+    <div class="catalog-shelf">${related.map(catalogCard).join("")}</div>
+  </section>`;
 }
 
 function panelHTML() {
@@ -868,11 +1018,12 @@ function panelHTML() {
     const matches = TRACKS.filter((track) => isListed(track.id) && matchTrack(track, state.query.trim()));
     return matches.length ? libraryHTML(matches) : searchEmptyHTML(state.query.trim());
   }
+  if (state.nav === "catalog") return catalogHTML();
   if (state.nav === "settings") return settingsHTML();
   if (state.nav === "library" && state.libraryEmpty) return emptyLibraryHTML();
   if (state.nav === "library") {
     const tracks = TRACKS.filter((track) => isListed(track.id));
-    return tracks.length ? libraryHTML(tracks) : emptyBlock("没有曲目", "曲库里的曲目都已移除。文件仍留在磁盘上。");
+    return tracks.length ? libraryHTML(tracks) : emptyBlock("没有曲目", "我的音乐里的曲目都已移除。文件仍留在磁盘上。");
   }
   if (state.nav === "artists") return `<div class="grid">${ARTISTS.map(artistCard).join("")}</div>`;
   if (state.nav === "albums") return `<div class="grid">${ALBUMS.map((album) => albumCard(album, album.artist)).join("")}</div>`;
@@ -965,7 +1116,7 @@ function paintChrome() {
   $("menuBtn").classList.toggle("on", state.scene === "menubar");
   $("chromeBtn").classList.toggle("on", state.scene === "chrome");
   $("clearQ").classList.toggle("is-hidden", !state.query);
-  const titles = { library: "曲库", artists: "艺人", albums: "专辑", playlists: "播放列表", settings: "设置" };
+  const titles = { library: "我的音乐", catalog: "曲库", artists: "艺人", albums: "专辑", playlists: "播放列表", settings: "设置" };
   const heading = $("pageTitle");
   const meta = $("pageMeta");
   const back = $("navBack");
@@ -975,7 +1126,7 @@ function paintChrome() {
     back.setAttribute("aria-label", "返回");
   }
   if (heading && meta) {
-    let title = titles[state.nav] || "曲库";
+    let title = titles[state.nav] || "我的音乐";
     let note = "";
     if (state.query.trim()) {
       const count = TRACKS.filter((track) => isListed(track.id) && matchTrack(track, state.query.trim())).length;
@@ -983,6 +1134,11 @@ function paintChrome() {
       note = count ? `${count} 首` : "无结果";
     } else if (state.nav === "library" && !state.detail && !state.libraryEmpty) {
       note = `${TRACKS.filter((track) => isListed(track.id)).length} 首`;
+    } else if (state.detail?.type === "catalog-album") {
+      title = albumById(state.detail.id)?.name || "专辑";
+      note = "曲库资料";
+    } else if (state.nav === "catalog" && !state.detail) {
+      note = "按流派和热度浏览";
     }
     heading.textContent = title;
     meta.textContent = note;
@@ -992,7 +1148,7 @@ function paintChrome() {
   else if (state.detail?.type === "artist") document.title = `Lyria · ${artistById(state.detail.id)?.name || "艺人"}`;
   else if (state.detail?.type === "album") document.title = `Lyria · ${albumById(state.detail.id)?.name || "专辑"}`;
   else if (state.detail?.type === "playlist") document.title = `Lyria · ${playlistById(state.detail.id)?.name || "播放列表"}`;
-  else document.title = `Lyria · ${titles[state.nav] || "曲库"}`;
+  else document.title = `Lyria · ${titles[state.nav] || "我的音乐"}`;
 }
 
 function render() {
@@ -1051,7 +1207,7 @@ function paintMenu() {
     <button type="button" data-action="open-album" data-id="${track.albumId}">前往专辑</button>
     <div class="menu-sep"></div>
     ${removePlaylist}
-    <button type="button" class="danger" data-action="menu-remove-library" data-id="${track.id}">从曲库移除</button>
+    <button type="button" class="danger" data-action="menu-remove-library" data-id="${track.id}">从我的音乐移除</button>
   </div>`;
   const menu = host.querySelector(".row-menu");
   const rect = menu.getBoundingClientRect();
@@ -1102,13 +1258,18 @@ function handleAction(el) {
   else if (action === "menu-remove-library") {
     const track = trackById(el.dataset.id);
     const name = track ? track.cn : "这首歌";
-    if (confirm(`从曲库移除「${name}」？文件仍会留在磁盘上。`)) removeFromLibrary(el.dataset.id);
+    if (confirm(`从我的音乐移除「${name}」？文件仍会留在磁盘上。`)) removeFromLibrary(el.dataset.id);
     else {
       state.menu = null;
       paintMenu();
     }
   } else if (action === "open-artist") openDetail("artist", el.dataset.id);
   else if (action === "open-album") openDetail("album", el.dataset.id);
+  else if (action === "open-catalog-album") openDetail("catalog-album", el.dataset.id);
+  else if (action === "catalog-genre") {
+    state.catalogGenre = el.dataset.genre;
+    render();
+  }
   else if (action === "open-playlist") openDetail("playlist", el.dataset.id);
   else if (action === "back" || action === "nav-back") {
     if (state.query.trim()) onSearch("");
@@ -1187,7 +1348,7 @@ function handleAction(el) {
     state.queue = [];
     state.playing = false;
     state.nowId = null;
-    toast("已清空曲库");
+    toast("已清空我的音乐");
     render();
   } else if (action === "restore-library") {
     state.manageOpen = false;

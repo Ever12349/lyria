@@ -97,4 +97,55 @@ enum Schema {
     ALTER TABLE tracks ADD COLUMN loudness_ready INTEGER NOT NULL DEFAULT 0;
     CREATE INDEX idx_tracks_loudness_pending ON tracks(loudness_ready, missing, icloud_offline) WHERE loudness_ready = 0;
     """
+
+    /// v5. Additive. File tags stay on `tag_*`. Fills, choices, and ignores live beside them.
+    /// Catalog cache is separate and is not cleared with the local library.
+    static let v5 = """
+    ALTER TABLE tracks ADD COLUMN tag_album_name TEXT;
+    ALTER TABLE tracks ADD COLUMN tag_year INTEGER;
+    UPDATE tracks SET tag_album_name = album_name WHERE tag_album_name IS NULL;
+    UPDATE tracks SET tag_year = year WHERE tag_year IS NULL;
+    CREATE TABLE metadata_state (
+      track_id TEXT PRIMARY KEY,
+      tag_album TEXT NOT NULL DEFAULT '',
+      tag_year INTEGER NOT NULL DEFAULT 0,
+      filled_album TEXT,
+      filled_year INTEGER,
+      chosen_album TEXT,
+      chosen_album_over TEXT,
+      chosen_year INTEGER,
+      chosen_year_over INTEGER,
+      online_album TEXT,
+      online_year INTEGER,
+      online_mbid TEXT,
+      ambiguous INTEGER NOT NULL DEFAULT 0,
+      checked INTEGER NOT NULL DEFAULT 0,
+      artwork_filled INTEGER NOT NULL DEFAULT 0,
+      cover_checked INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE metadata_ignore (
+      scope TEXT NOT NULL,
+      scope_id TEXT NOT NULL,
+      field TEXT NOT NULL,
+      local_value TEXT NOT NULL,
+      online_value TEXT NOT NULL,
+      PRIMARY KEY (scope, scope_id, field, local_value, online_value)
+    );
+    CREATE TABLE catalog_release (
+      mbid TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      artist TEXT NOT NULL,
+      year INTEGER NOT NULL DEFAULT 0,
+      genre TEXT NOT NULL DEFAULT '',
+      cover_path TEXT,
+      tracks_json TEXT,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE catalog_shelf (
+      shelf_key TEXT PRIMARY KEY,
+      mbids_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    """
 }

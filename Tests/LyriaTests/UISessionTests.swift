@@ -33,7 +33,7 @@ final class UISessionTests: XCTestCase {
         XCTAssertNil(navigation.pausedSearch)
     }
 
-    func testRestoreFallsBackToLibraryForUnknownSection() {
+    func testRestoreFallsBackToCatalogForUnknownSection() {
         var navigation = SectionNavigation()
         navigation.restore(
             section: "nope",
@@ -42,8 +42,22 @@ final class UISessionTests: XCTestCase {
             albumIDs: [],
             playlistIDs: []
         )
+        XCTAssertEqual(navigation.section, .catalog)
+        XCTAssertEqual(navigation.page, .catalog)
+    }
+
+    func testSavedLibrarySectionStillRestores() {
+        var navigation = SectionNavigation()
+        navigation.restore(
+            section: "library",
+            stacks: ["library": ["library", "album:keep"]],
+            artistIDs: [],
+            albumIDs: ["keep"],
+            playlistIDs: []
+        )
         XCTAssertEqual(navigation.section, .library)
-        XCTAssertEqual(navigation.page, .library)
+        XCTAssertEqual(navigation.page, .album("keep"))
+        XCTAssertEqual(navigation.stack(for: .catalog), [.catalog])
     }
 
     func testSessionRoundTripEncodesStacks() {

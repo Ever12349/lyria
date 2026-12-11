@@ -8,15 +8,21 @@ enum LyriaChromeMetrics {
     @MainActor
     static func topInset(for store: AppSession) -> CGFloat {
         let showsScan = store.scanSession.isRunning
-        let showsPinned: Bool = {
-            if store.isSearching { return !store.searchTracks.isEmpty }
-            if case .library = store.route { return !store.visibleTracks.isEmpty }
-            return false
-        }()
+        let showsPinned = showsPinnedColumnHeader(for: store)
         return CGFloat(ChromeLayout.chromeTop(
             showsScanProgress: showsScan,
             showsPinnedColumnHeader: showsPinned
         ))
+    }
+
+    /// Local track tables only. A search that also has MusicBrainz rows keeps its header with those rows.
+    @MainActor
+    static func showsPinnedColumnHeader(for store: AppSession) -> Bool {
+        if store.isSearching {
+            return !store.searchTracks.isEmpty && store.catalogSearchResults.isEmpty
+        }
+        if case .library = store.route { return !store.visibleTracks.isEmpty }
+        return false
     }
 }
 

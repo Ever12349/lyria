@@ -17,11 +17,16 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var playlists: [Playlist] = []
     @Published private(set) var scanSession = ScanSession.idle
     @Published private(set) var activityKind: LibraryActivityKind = .scan
+    @Published private(set) var metadataMarks: [String: [MetadataDifference]] = [:]
+    @Published private(set) var catalogGenre = CatalogGenres.all
+    @Published private(set) var catalogPopular: [CatalogRelease] = []
+    @Published private(set) var catalogShelves: [String: [CatalogRelease]] = [:]
+    @Published private(set) var catalogKnown: [String: CatalogRelease] = [:]
 
     var progressTitle: String {
         switch activityKind {
         case .scan:
-            return "正在扫描曲库 · \(scanSession.percent)%"
+            return "正在扫描我的音乐 · \(scanSession.percent)%"
         case .add:
             return "正在添加曲目 · \(scanSession.percent)%"
         }
@@ -33,7 +38,12 @@ final class LibraryStore: ObservableObject {
     var onLibraryFailed: (() -> Void)?
     var onLoudnessMeasured: ((String, Double?) -> Void)?
 
-    private let database = LibraryDatabase()
+    let database = LibraryDatabase()
+    let musicBrainz = MusicBrainzClient()
+    var metadataViews: [MetadataView] = []
+    var metadataIgnores: [MetadataIgnore] = []
+    var fillRunning = false
+    var fillFailed = Set<String>()
     private var loudnessBackfill: LoudnessBackfill?
     private let securityScope = SecurityScope()
     private var rootPath: String?
@@ -49,6 +59,9 @@ final class LibraryStore: ObservableObject {
             try await database.open(path: url.path)
             await onDatabaseReady?()
             try await reload()
+            loadCachedCatalog()
+            kickMetadataFill()
+            Task { await self.refreshCatalog(force: false) }
             if try await database.repairTagEncodings() {
                 try await reload()
             }
@@ -97,7 +110,7 @@ final class LibraryStore: ObservableObject {
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = false
         panel.prompt = "扫描"
-        panel.message = "选择曲库文件夹"
+        panel.message = "选择我的音乐文件夹"
         if let rootPath {
             panel.directoryURL = URL(fileURLWithPath: rootPath, isDirectory: true)
         }
@@ -118,7 +131,7 @@ final class LibraryStore: ObservableObject {
                 launchScan(rootPath: path, force: false, cancellation: cancellation)
             } catch {
                 scanSession = ScanSession(phase: .failed, percent: 0)
-                onToast?("无法保存曲库路径")
+                onToast?("无法保存我的音乐路径")
             }
         }
     }
@@ -196,6 +209,7 @@ final class LibraryStore: ObservableObject {
                 SupportPaths.deleteArtwork(trackID: id)
             }
             try await reload()
+            kickMetadataFill()
             return true
         } catch {
             return false
@@ -374,10 +388,12 @@ final class LibraryStore: ObservableObject {
         }
         if outcome.cancelled {
             scanSession = ScanSession(phase: .cancelled, percent: scanSession.percent)
+            kickMetadataFill()
             onToast?("已取消扫描")
             return
         }
         scanSession = ScanSession(phase: .completed, percent: 100)
+        kickMetadataFill()
         let count = tracks.filter { !$0.missing }.count
         if outcome.skipped > 0 {
             onToast?("扫描完成 · \(count) 首，跳过 \(outcome.skipped) 个")
@@ -404,10 +420,12 @@ final class LibraryStore: ObservableObject {
         }
         if outcome.cancelled {
             scanSession = ScanSession(phase: .cancelled, percent: scanSession.percent)
+            kickMetadataFill()
             onToast?("已取消添加")
             return
         }
         scanSession = ScanSession(phase: .completed, percent: 100)
+        kickMetadataFill()
         onToast?(LibraryAdditionCopy.toast(
             added: outcome.added,
             already: outcome.already,
@@ -442,12 +460,16 @@ final class LibraryStore: ObservableObject {
         onLoudnessMeasured?(trackID, lufs)
     }
 
-    private func reload() async throws {
+    func reload() async throws {
         let snapshot = try await database.snapshot()
         tracks = snapshot.tracks
         artists = snapshot.artists
         albums = snapshot.albums
         playlists = snapshot.playlists
+        let metadata = try await database.metadataSnapshot()
+        metadataViews = metadata.views
+        metadataIgnores = metadata.ignores
+        metadataMarks = MetadataFill.marks(views: metadata.views, ignores: metadata.ignores)
         startLoudnessBackfill()
     }
 

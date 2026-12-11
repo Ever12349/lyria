@@ -11,13 +11,13 @@ final class LibraryAdditionCopyTests: XCTestCase {
     }
 
     func testAllAlreadyInLibrary() {
-        XCTAssertEqual(LibraryAdditionCopy.toast(added: 0, already: 4, skipped: 0), "已在曲库中")
+        XCTAssertEqual(LibraryAdditionCopy.toast(added: 0, already: 4, skipped: 0), "已在我的音乐中")
     }
 
     func testNewAndAlready() {
         XCTAssertEqual(
             LibraryAdditionCopy.toast(added: 2, already: 3, skipped: 0),
-            "已添加 2 首，3 首已在曲库"
+            "已添加 2 首，3 首已在我的音乐"
         )
     }
 

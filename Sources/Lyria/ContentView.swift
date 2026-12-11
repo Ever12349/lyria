@@ -50,12 +50,12 @@ struct ContentView: View {
         .onAppear(perform: installKeyMonitor)
         .onDisappear(perform: removeKeyMonitor)
         .confirmationDialog(
-            store.libraryRemovalPrompt?.title ?? "从曲库移除？",
+            store.libraryRemovalPrompt?.title ?? "从我的音乐移除？",
             isPresented: removalPresented,
             titleVisibility: .visible
         ) {
             Button("取消", role: .cancel) {}
-            Button("仅从曲库移除") { store.commitLibraryRemoval() }
+            Button("仅从我的音乐移除") { store.commitLibraryRemoval() }
             Button("移到废纸篓", role: .destructive) { store.commitLibraryRemovalToTrash() }
         } message: {
             Text(store.libraryRemovalPrompt?.message ?? "")
@@ -74,6 +74,9 @@ struct ContentView: View {
         .sheet(item: $store.playlistComposer) { composer in
             PlaylistNameDialog(suggestedName: composer.suggestedName)
                 .environmentObject(store)
+        }
+        .overlay {
+            MetadataDiffDialog()
         }
     }
 
@@ -292,9 +295,7 @@ struct ContentView: View {
     }
 
     private var showsPinnedColumnHeader: Bool {
-        if store.isSearching { return !store.searchTracks.isEmpty }
-        if case .library = store.route { return !store.visibleTracks.isEmpty }
-        return false
+        LyriaChromeMetrics.showsPinnedColumnHeader(for: store)
     }
 
     private var pinnedHeaderFirstSelected: Bool {
@@ -319,7 +320,10 @@ struct ContentView: View {
     private var headerTitle: String {
         if store.isSearching { return "搜索" }
         switch store.route {
-        case .library: return "曲库"
+        case .catalog: return "曲库"
+        case .catalogAlbum(let id):
+            return store.library.catalogRelease(id: id)?.title ?? "曲库"
+        case .library: return "我的音乐"
         case .artists, .artist: return "艺人"
         case .albums, .album: return "专辑"
         case .playlists, .playlist: return "播放列表"
@@ -329,12 +333,19 @@ struct ContentView: View {
 
     private var headerMeta: String? {
         if store.isSearching {
-            return store.hasSearchHits ? "\(store.searchTracks.count) 首" : "无结果"
+            if store.hasSearchHits { return "\(store.searchTracks.count) 首" }
+            if !store.catalogSearchResults.isEmpty { return "\(store.catalogSearchResults.count) 张专辑" }
+            if store.catalogSearchPending { return nil }
+            return "无结果"
         }
         if case .library = store.route, !store.visibleTracks.isEmpty {
             return "\(store.visibleTracks.count) 首"
         }
-        return nil
+        switch store.route {
+        case .catalog: return "按流派和热度浏览"
+        case .catalogAlbum: return "曲库资料"
+        default: return nil
+        }
     }
 }
 
@@ -429,6 +440,13 @@ private enum KeyMonitor {
     static func handle(_ event: NSEvent) -> NSEvent? {
         guard let session else { return event }
         if session.libraryRemovalPrompt != nil { return event }
+        if session.metadataDialog != nil {
+            if event.keyCode == 53 {
+                session.closeMetadataDialog()
+                return nil
+            }
+            return event
+        }
         if textInputIsFocused || menuOrSheetIsOpen { return event }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let plain = !flags.contains(.command) && !flags.contains(.shift)
@@ -487,6 +505,10 @@ struct LyriaRoutePage: View {
 
     var body: some View {
         switch route {
+        case .catalog:
+            CatalogView()
+        case .catalogAlbum(let id):
+            CatalogAlbumDetailView(mbid: id)
         case .library:
             if store.visibleTracks.isEmpty {
                 LibraryEmptyView()

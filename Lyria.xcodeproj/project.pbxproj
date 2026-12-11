@@ -112,6 +112,15 @@
 		A1C0000000000000000000F4 /* TagEncodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000F3 /* TagEncodingTests.swift */; };
 		A1C0000000000000000000F6 /* ChromeLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000F5 /* ChromeLayout.swift */; };
 		A1C0000000000000000000F8 /* ChromeLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0000000000000000000F7 /* ChromeLayoutTests.swift */; };
+		A1MB00000000000000000012 /* Catalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000011 /* Catalog.swift */; };
+		A1MB00000000000000000014 /* MetadataFill.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000013 /* MetadataFill.swift */; };
+		A1MB00000000000000000016 /* MusicBrainzParse.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000015 /* MusicBrainzParse.swift */; };
+		A1MB00000000000000000018 /* MetadataFillTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000017 /* MetadataFillTests.swift */; };
+		A1MB00000000000000000022 /* OnlineCatalogDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000021 /* OnlineCatalogDatabase.swift */; };
+		A1MB00000000000000000024 /* MusicBrainzClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000023 /* MusicBrainzClient.swift */; };
+		A1MB00000000000000000026 /* CatalogWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000025 /* CatalogWork.swift */; };
+		A1MB00000000000000000028 /* CatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000027 /* CatalogView.swift */; };
+		A1MB0000000000000000002A /* MetadataDiffDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000029 /* MetadataDiffDialog.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -221,6 +230,15 @@
 		A1C0000000000000000000F3 /* TagEncodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagEncodingTests.swift; sourceTree = "<group>"; };
 		A1C0000000000000000000F5 /* ChromeLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeLayout.swift; sourceTree = "<group>"; };
 		A1C0000000000000000000F7 /* ChromeLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeLayoutTests.swift; sourceTree = "<group>"; };
+		A1MB00000000000000000011 /* Catalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>"; };
+		A1MB00000000000000000013 /* MetadataFill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataFill.swift; sourceTree = "<group>"; };
+		A1MB00000000000000000015 /* MusicBrainzParse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicBrainzParse.swift; sourceTree = "<group>"; };
+		A1MB00000000000000000017 /* MetadataFillTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataFillTests.swift; sourceTree = "<group>"; };
+		A1MB00000000000000000021 /* OnlineCatalogDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineCatalogDatabase.swift; sourceTree = "<group>"; };
+		A1MB00000000000000000023 /* MusicBrainzClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicBrainzClient.swift; sourceTree = "<group>"; };
+		A1MB00000000000000000025 /* CatalogWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogWork.swift; sourceTree = "<group>"; };
+		A1MB00000000000000000027 /* CatalogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogView.swift; sourceTree = "<group>"; };
+		A1MB00000000000000000029 /* MetadataDiffDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataDiffDialog.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -327,6 +345,8 @@
 				A1C10000000000000000000A /* BatchActionBar.swift */,
 				A1C10000000000000000000C /* AddToPlaylistMenu.swift */,
 				A1C10000000000000000000D /* PlaylistNameDialog.swift */,
+				A1MB00000000000000000027 /* CatalogView.swift */,
+				A1MB00000000000000000029 /* MetadataDiffDialog.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -354,6 +374,9 @@
 				A1C100000000000000000008 /* LibraryStore.swift */,
 				A1C0000000000000000000E5 /* LoudnessAnalyzer.swift */,
 				A1C0000000000000000000E7 /* LoudnessBackfill.swift */,
+				A1MB00000000000000000021 /* OnlineCatalogDatabase.swift */,
+				A1MB00000000000000000023 /* MusicBrainzClient.swift */,
+				A1MB00000000000000000025 /* CatalogWork.swift */,
 			);
 			path = Library;
 			sourceTree = "<group>";
@@ -389,6 +412,9 @@
 				A1C0000000000000000000E1 /* Loudness.swift */,
 				A1C0000000000000000000F1 /* TagEncoding.swift */,
 				A1C0000000000000000000F5 /* ChromeLayout.swift */,
+				A1MB00000000000000000011 /* Catalog.swift */,
+				A1MB00000000000000000013 /* MetadataFill.swift */,
+				A1MB00000000000000000015 /* MusicBrainzParse.swift */,
 			);
 			path = Sources/LyriaCore;
 			sourceTree = "<group>";
@@ -422,6 +448,7 @@
 				A1C0000000000000000000E3 /* LoudnessTests.swift */,
 				A1C0000000000000000000F3 /* TagEncodingTests.swift */,
 				A1C0000000000000000000F7 /* ChromeLayoutTests.swift */,
+				A1MB00000000000000000017 /* MetadataFillTests.swift */,
 			);
 			path = Tests/LyriaTests;
 			sourceTree = "<group>";
@@ -563,6 +590,11 @@
 				A1C100000000000000000106 /* LibraryDatabase.swift in Sources */,
 				A1C100000000000000000107 /* LibraryScanner.swift in Sources */,
 				A1C100000000000000000108 /* LibraryStore.swift in Sources */,
+				A1MB00000000000000000022 /* OnlineCatalogDatabase.swift in Sources */,
+				A1MB00000000000000000024 /* MusicBrainzClient.swift in Sources */,
+				A1MB00000000000000000026 /* CatalogWork.swift in Sources */,
+				A1MB00000000000000000028 /* CatalogView.swift in Sources */,
+				A1MB0000000000000000002A /* MetadataDiffDialog.swift in Sources */,
 				A1C0000000000000000000E6 /* LoudnessAnalyzer.swift in Sources */,
 				A1C0000000000000000000E8 /* LoudnessBackfill.swift in Sources */,
 				E1E000000000000000000011 /* PlaybackEngine.swift in Sources */,
@@ -611,6 +643,9 @@
 				A1C0000000000000000000E2 /* Loudness.swift in Sources */,
 				A1C0000000000000000000F2 /* TagEncoding.swift in Sources */,
 				A1C0000000000000000000F6 /* ChromeLayout.swift in Sources */,
+				A1MB00000000000000000012 /* Catalog.swift in Sources */,
+				A1MB00000000000000000014 /* MetadataFill.swift in Sources */,
+				A1MB00000000000000000016 /* MusicBrainzParse.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -644,6 +679,7 @@
 				A1C0000000000000000000E4 /* LoudnessTests.swift in Sources */,
 				A1C0000000000000000000F4 /* TagEncodingTests.swift in Sources */,
 				A1C0000000000000000000F8 /* ChromeLayoutTests.swift in Sources */,
+				A1MB00000000000000000018 /* MetadataFillTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

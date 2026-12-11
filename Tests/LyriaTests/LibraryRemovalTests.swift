@@ -3,9 +3,9 @@ import LyriaCore
 
 final class LibraryRemovalTests: XCTestCase {
     func testConfirmCopy() {
-        XCTAssertEqual(LibraryRemovalCopy.confirmTitle(count: 1, singleTitle: "歌名"), "从曲库移除「歌名」？")
-        XCTAssertEqual(LibraryRemovalCopy.confirmTitle(count: 3, singleTitle: nil), "从曲库移除 3 首？")
-        XCTAssertEqual(LibraryRemovalCopy.confirmTitle(count: 1, singleTitle: nil), "从曲库移除？")
+        XCTAssertEqual(LibraryRemovalCopy.confirmTitle(count: 1, singleTitle: "歌名"), "从我的音乐移除「歌名」？")
+        XCTAssertEqual(LibraryRemovalCopy.confirmTitle(count: 3, singleTitle: nil), "从我的音乐移除 3 首？")
+        XCTAssertEqual(LibraryRemovalCopy.confirmTitle(count: 1, singleTitle: nil), "从我的音乐移除？")
         XCTAssertEqual(
             LibraryRemovalCopy.confirmMessage(mentionsICloud: false),
             "也会从播放列表里去掉。文件可以留在磁盘，或移到废纸篓。"
@@ -26,8 +26,8 @@ final class LibraryRemovalTests: XCTestCase {
     }
 
     func testLibraryOnlyToast() {
-        XCTAssertEqual(LibraryRemovalCopy.libraryOnlyToast(count: 1, singleTitle: "歌名"), "已从曲库移除「歌名」")
-        XCTAssertEqual(LibraryRemovalCopy.libraryOnlyToast(count: 4, singleTitle: "歌名"), "已从曲库移除 4 首")
+        XCTAssertEqual(LibraryRemovalCopy.libraryOnlyToast(count: 1, singleTitle: "歌名"), "已从我的音乐移除「歌名」")
+        XCTAssertEqual(LibraryRemovalCopy.libraryOnlyToast(count: 4, singleTitle: "歌名"), "已从我的音乐移除 4 首")
         XCTAssertEqual(LibraryRemovalCopy.deleteFailed, "移除曲目失败")
     }
 
@@ -42,19 +42,19 @@ final class LibraryRemovalTests: XCTestCase {
         )
         XCTAssertEqual(
             LibraryRemovalCopy.trashToast(outcomes: [.missing], singleTitle: "歌名"),
-            "已从曲库移除「歌名」，找不到文件"
+            "已从我的音乐移除「歌名」，找不到文件"
         )
         XCTAssertEqual(
             LibraryRemovalCopy.trashToast(outcomes: [.missing, .missing], singleTitle: "歌名"),
-            "已从曲库移除 2 首，找不到文件"
+            "已从我的音乐移除 2 首，找不到文件"
         )
         XCTAssertEqual(
             LibraryRemovalCopy.trashToast(outcomes: [.failed], singleTitle: "歌名"),
-            "已从曲库移除「歌名」，没能移到废纸篓"
+            "已从我的音乐移除「歌名」，没能移到废纸篓"
         )
         XCTAssertEqual(
             LibraryRemovalCopy.trashToast(outcomes: [.failed, .failed], singleTitle: "歌名"),
-            "已从曲库移除 2 首，没能移到废纸篓"
+            "已从我的音乐移除 2 首，没能移到废纸篓"
         )
         XCTAssertEqual(
             LibraryRemovalCopy.trashToast(outcomes: [.success, .missing], singleTitle: "歌名"),
@@ -70,7 +70,7 @@ final class LibraryRemovalTests: XCTestCase {
         )
         XCTAssertEqual(
             LibraryRemovalCopy.trashToast(outcomes: [.missing, .failed], singleTitle: "歌名"),
-            "已从曲库移除 2 首，1 首找不到文件，1 首没能移到废纸篓"
+            "已从我的音乐移除 2 首，1 首找不到文件，1 首没能移到废纸篓"
         )
         XCTAssertEqual(LibraryRemovalCopy.trashToast(outcomes: [], singleTitle: "歌名"), "移除曲目失败")
     }
