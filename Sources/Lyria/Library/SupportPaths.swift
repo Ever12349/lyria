@@ -87,6 +87,20 @@ enum SupportPaths {
         }
     }
 
+    static func catalogArtworkFile(mbid: String) throws -> URL {
+        let folder = try directory().appendingPathComponent("CatalogArt", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent(mbid + ".jpg")
+    }
+
+    static func writeCatalogArtwork(_ data: Data, mbid: String) throws -> String {
+        let url = try catalogArtworkFile(mbid: mbid)
+        try data.write(to: url, options: .atomic)
+        thumbnails.invalidate(sourcePath: url.path)
+        thumbnails.prewarm(sourcePath: url.path)
+        return url.path
+    }
+
     static func existingArtwork(trackID: String) -> String? {
         guard let url = try? artworkFile(trackID: trackID),
               FileManager.default.fileExists(atPath: url.path)

@@ -76,6 +76,8 @@ struct Playlist: Identifiable, Hashable {
 }
 
 enum AppRoute: Hashable {
+    case catalog
+    case catalogAlbum(String)
     case library
     case artists
     case artist(String)
@@ -87,6 +89,7 @@ enum AppRoute: Hashable {
 
     var nav: NavItem {
         switch self {
+        case .catalog, .catalogAlbum: return .catalog
         case .library: return .library
         case .artists, .artist: return .artists
         case .albums, .album: return .albums
@@ -97,6 +100,8 @@ enum AppRoute: Hashable {
 
     var stackKey: String {
         switch self {
+        case .catalog: return "catalog"
+        case .catalogAlbum(let id): return "catalog-album:\(id)"
         case .library: return "library"
         case .artists: return "artists"
         case .artist(let id): return "artist:\(id)"
@@ -110,6 +115,8 @@ enum AppRoute: Hashable {
 
     init(_ page: LibraryPage) {
         switch page {
+        case .catalog: self = .catalog
+        case .catalogAlbum(let id): self = .catalogAlbum(id)
         case .library: self = .library
         case .artists: self = .artists
         case .artist(let id): self = .artist(id)
@@ -123,9 +130,10 @@ enum AppRoute: Hashable {
 }
 
 enum NavItem: String, CaseIterable, Identifiable {
-    case library = "曲库"
+    case catalog = "曲库"
     case artists = "艺人"
     case albums = "专辑"
+    case library = "我的音乐"
     case playlists = "全部播放列表"
     case settings = "设置"
 
@@ -133,6 +141,7 @@ enum NavItem: String, CaseIterable, Identifiable {
 
     var systemImage: String {
         switch self {
+        case .catalog: return "book.closed"
         case .library: return "house.fill"
         case .artists: return "person.fill"
         case .albums: return "opticaldisc"
@@ -143,6 +152,7 @@ enum NavItem: String, CaseIterable, Identifiable {
 
     var route: AppRoute {
         switch self {
+        case .catalog: return .catalog
         case .library: return .library
         case .artists: return .artists
         case .albums: return .albums
@@ -151,10 +161,11 @@ enum NavItem: String, CaseIterable, Identifiable {
         }
     }
 
-    static var primaryItems: [NavItem] { [.library, .artists, .albums, .playlists] }
+    static var primaryItems: [NavItem] { [.catalog, .artists, .albums, .library, .playlists] }
 
     var section: LibrarySection {
         switch self {
+        case .catalog: return .catalog
         case .library: return .library
         case .artists: return .artists
         case .albums: return .albums
@@ -165,6 +176,7 @@ enum NavItem: String, CaseIterable, Identifiable {
 
     init(_ section: LibrarySection) {
         switch section {
+        case .catalog: self = .catalog
         case .library: self = .library
         case .artists: self = .artists
         case .albums: self = .albums

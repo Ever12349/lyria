@@ -85,7 +85,7 @@ struct ArtistDetailView: View {
 
                 SectionLabel(title: "热门曲目")
                 if songs.isEmpty {
-                    Text("曲库里还没有这个艺人的曲目")
+                    Text("我的音乐里还没有这个艺人的曲目")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(LyriaTheme.text2)
                         .frame(maxWidth: .infinity, alignment: .leading)

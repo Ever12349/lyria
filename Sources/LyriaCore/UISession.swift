@@ -15,7 +15,7 @@ public struct UISession: Equatable, Sendable, Codable {
     public init(
         sidebarWidth: Double = UISession.sidebarDefault,
         queueVisible: Bool = false,
-        section: String = LibrarySection.library.rawValue,
+        section: String = LibrarySection.catalog.rawValue,
         stacks: [String: [String]] = [:]
     ) {
         self.sidebarWidth = Self.clampedWidth(sidebarWidth)
@@ -45,13 +45,18 @@ public struct UISession: Equatable, Sendable, Codable {
 extension LibraryPage {
     public init?(stackKey: String) {
         switch stackKey {
+        case "catalog": self = .catalog
         case "library": self = .library
         case "artists": self = .artists
         case "albums": self = .albums
         case "playlists": self = .playlists
         case "settings": self = .settings
         default:
-            if stackKey.hasPrefix("artist:") {
+            if stackKey.hasPrefix("catalog-album:") {
+                let id = String(stackKey.dropFirst("catalog-album:".count))
+                guard !id.isEmpty else { return nil }
+                self = .catalogAlbum(id)
+            } else if stackKey.hasPrefix("artist:") {
                 let id = String(stackKey.dropFirst("artist:".count))
                 guard !id.isEmpty else { return nil }
                 self = .artist(id)
@@ -75,7 +80,7 @@ extension LibraryPage {
         playlistIDs: Set<String>
     ) -> LibraryPage? {
         switch self {
-        case .library, .artists, .albums, .playlists, .settings:
+        case .catalog, .catalogAlbum, .library, .artists, .albums, .playlists, .settings:
             return self
         case .artist(let id):
             return artistIDs.contains(id) ? self : nil

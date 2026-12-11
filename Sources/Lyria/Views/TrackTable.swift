@@ -51,7 +51,7 @@ private struct TrackMenuItems: View {
                 store.removeFromPlaylist(targets, playlistID: playlistID)
             }
         }
-        Button("从曲库移除", role: .destructive) {
+        Button("从我的音乐移除", role: .destructive) {
             store.requestLibraryRemoval(targets)
         }
         .onAppear { store.prepareMenu(for: track.id) }
@@ -222,6 +222,7 @@ struct TrackTable: View {
             selectedIDs: store.selectedTrackIds,
             currentID: transport.current?.id,
             playing: transport.playing,
+            markedIDs: Set(store.library.metadataMarks.keys),
             store: store
         )
         .frame(maxWidth: .infinity, maxHeight: fillsVertically ? .infinity : nil)

@@ -344,7 +344,7 @@ final class MCPService {
                 "protocolVersion": AgentCopy.negotiatedProtocolVersion(requested),
                 "capabilities": ["tools": [String: Any]()],
                 "serverInfo": ["name": "lyria", "version": AgentCopy.productVersion],
-                "instructions": "Lyria 播放本机曲库。先 lyria_search，再用返回的 id 调用 lyria_play。",
+                "instructions": "Lyria 播放本机我的音乐。先 lyria_search，再用返回的 id 调用 lyria_play。",
             ]))
         case "ping":
             return AgentJSON.text(rpcResult(id: id, result: [String: Any]()))
@@ -407,7 +407,7 @@ final class MCPService {
     private func toolDefinitions() -> [[String: Any]] {
         [
             tool("lyria_status", "当前曲、播放状态、进度、随机、重复、音量和队列长度", [:]),
-            tool("lyria_play", "id 按曲库表的「播放」处理：队列换成曲库顺序，并从这首开始。uri 为 file:// 一次性点播，都空则继续播放。两者不能同时填。", [
+            tool("lyria_play", "id 按我的音乐表的「播放」处理：队列换成我的音乐顺序，并从这首开始。uri 为 file:// 一次性点播，都空则继续播放。两者不能同时填。", [
                 "id": ["type": "string"],
                 "uri": ["type": "string"],
             ]),
@@ -418,7 +418,7 @@ final class MCPService {
             tool("lyria_seek", "把进度跳到 positionMs 毫秒。", ["positionMs": ["type": "integer"]], required: ["positionMs"]),
             tool("lyria_shuffle", "设定随机播放。值相同则不重排。", ["enabled": ["type": "boolean"]], required: ["enabled"]),
             tool("lyria_repeat", "设定重复：off、all 或 one。", ["mode": ["type": "string", "enum": ["off", "all", "one"]]], required: ["mode"]),
-            tool("lyria_search", "按标题、艺人或专辑搜索曲库。", [
+            tool("lyria_search", "按标题、艺人或专辑搜索我的音乐。", [
                 "q": ["type": "string"],
                 "limit": ["type": "integer"],
             ], required: ["q"]),

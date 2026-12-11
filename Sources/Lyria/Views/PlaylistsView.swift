@@ -120,7 +120,7 @@ struct PlaylistDetailView: View {
                     EmptyState(
                         systemImage: "music.note.list",
                         title: "播放列表是空的",
-                        message: "可在曲库里把歌曲加进来"
+                        message: "可在我的音乐里把歌曲加进来"
                     ) {
                         EmptyView()
                     }
@@ -140,7 +140,7 @@ struct PlaylistDetailView: View {
                 }
                 Button("取消", role: .cancel) {}
             } message: {
-                Text("「\(playlist.name)」会从播放列表里移除。曲库里的歌曲还在。")
+                Text("「\(playlist.name)」会从播放列表里移除。我的音乐里的歌曲还在。")
             }
         } else {
             EmptyState(systemImage: "music.note.list", title: "找不到这个播放列表") { EmptyView() }

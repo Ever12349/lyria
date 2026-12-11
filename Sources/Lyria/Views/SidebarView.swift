@@ -5,7 +5,7 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { store.showLibraryHome() } label: {
+            Button { store.showCatalogHome() } label: {
                 Text("Lyria")
                     .font(.system(size: 28, weight: .medium, design: .serif))
                     .foregroundStyle(LyriaTheme.foreground)

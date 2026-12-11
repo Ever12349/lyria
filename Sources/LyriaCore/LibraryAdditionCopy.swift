@@ -7,13 +7,13 @@ public enum LibraryAdditionCopy {
             return "已添加 \(added) 首，跳过 \(skipped) 个"
         }
         if added > 0, already > 0 {
-            return "已添加 \(added) 首，\(already) 首已在曲库"
+            return "已添加 \(added) 首，\(already) 首已在我的音乐"
         }
         if added > 0 {
             return "已添加 \(added) 首"
         }
         if already > 0 {
-            return "已在曲库中"
+            return "已在我的音乐中"
         }
         return "添加失败"
     }

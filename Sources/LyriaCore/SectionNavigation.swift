@@ -1,6 +1,7 @@
 import Foundation
 
 public enum LibrarySection: String, CaseIterable, Equatable, Hashable, Sendable {
+    case catalog
     case library
     case artists
     case albums
@@ -9,6 +10,7 @@ public enum LibrarySection: String, CaseIterable, Equatable, Hashable, Sendable 
 
     public var root: LibraryPage {
         switch self {
+        case .catalog: return .catalog
         case .library: return .library
         case .artists: return .artists
         case .albums: return .albums
@@ -19,6 +21,8 @@ public enum LibrarySection: String, CaseIterable, Equatable, Hashable, Sendable 
 }
 
 public enum LibraryPage: Equatable, Hashable, Sendable {
+    case catalog
+    case catalogAlbum(String)
     case library
     case artists
     case artist(String)
@@ -30,6 +34,8 @@ public enum LibraryPage: Equatable, Hashable, Sendable {
 
     public var stackKey: String {
         switch self {
+        case .catalog: return "catalog"
+        case .catalogAlbum(let id): return "catalog-album:\(id)"
         case .library: return "library"
         case .artists: return "artists"
         case .artist(let id): return "artist:\(id)"
@@ -64,7 +70,7 @@ public struct SectionNavigation: Equatable, Sendable {
     public private(set) var pausedSearch: PausedSearch?
 
     public init() {
-        section = .library
+        section = .catalog
         stacks = Dictionary(uniqueKeysWithValues: LibrarySection.allCases.map { ($0, [$0.root]) })
         rootGeneration = Dictionary(uniqueKeysWithValues: LibrarySection.allCases.map { ($0, 0) })
         isSearching = false
@@ -111,12 +117,12 @@ public struct SectionNavigation: Equatable, Sendable {
         }
     }
 
-    /// Logo. Other sections keep their stacks. Already on library resets that list.
-    public mutating func showLibraryHome() {
+    /// Logo. Other sections keep their stacks. Already on 曲库 resets that page.
+    public mutating func showCatalogHome() {
         endSearch()
         discardPausedSearch()
-        resetRoot(.library)
-        section = .library
+        resetRoot(.catalog)
+        section = .catalog
     }
 
     /// Clears a visible search without popping. Otherwise pops, then resumes a search
@@ -159,6 +165,11 @@ public struct SectionNavigation: Equatable, Sendable {
     /// Pushes onto the current section. Does not switch sidebar section.
     public mutating func openAlbum(_ id: String, resumeQuery: String? = nil) {
         push(.album(id), resumeQuery: resumeQuery)
+    }
+
+    /// MusicBrainz release. Pushes on the current section and does not play.
+    public mutating func openCatalogAlbum(_ id: String, resumeQuery: String? = nil) {
+        push(.catalogAlbum(id), resumeQuery: resumeQuery)
     }
 
     /// Sidebar shortcut. The playlist is its own root, so nothing sits under it.
@@ -255,7 +266,7 @@ public struct SectionNavigation: Equatable, Sendable {
     ) {
         isSearching = false
         pausedSearch = nil
-        section = LibrarySection(rawValue: rawSection) ?? .library
+        section = LibrarySection(rawValue: rawSection) ?? .catalog
         for item in LibrarySection.allCases {
             let parsed = (rawStacks[item.rawValue] ?? []).compactMap(LibraryPage.init(stackKey:))
             var cleaned: [LibraryPage] = []

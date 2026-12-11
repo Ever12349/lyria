@@ -27,7 +27,15 @@ final class AppSession: ObservableObject {
     let library: LibraryStore
 
     @Published private(set) var navigation = SectionNavigation()
-    @Published var searchText = ""
+    @Published var searchText = "" {
+        didSet {
+            guard oldValue != searchText else { return }
+            scheduleCatalogSearch()
+        }
+    }
+    @Published private(set) var catalogSearchResults: [CatalogRelease] = []
+    @Published private(set) var catalogSearchPending = false
+    @Published var metadataDialog: MetadataDialog?
     @Published private(set) var selectedTrackIds: Set<String> = []
     private(set) var selectionAnchor: String?
     private(set) var selectionScopeIDs: [String] = []
@@ -51,6 +59,7 @@ final class AppSession: ObservableObject {
     @Published var launchAtLogin = false
     @Published var toast: String?
     private var toastToken = 0
+    private var catalogSearchTask: Task<Void, Never>?
     private var didBootstrap = false
     private var isRestoringUI = false
     private var liveTrackIDs: Set<String> = []
@@ -369,11 +378,11 @@ final class AppSession: ObservableObject {
         persistNavigation()
     }
 
-    /// Logo. Restores the library list from the top and leaves other sections alone.
-    func showLibraryHome() {
+    /// Logo. Opens 曲库 from the top and leaves other sections alone.
+    func showCatalogHome() {
         dismissSelectionForNavigation()
         searchText = ""
-        navigation.showLibraryHome()
+        navigation.showCatalogHome()
         persistNavigation()
     }
 
@@ -403,6 +412,83 @@ final class AppSession: ObservableObject {
         navigation.openAlbum(id, resumeQuery: query)
         searchText = ""
         persistNavigation()
+    }
+
+    func openCatalogAlbum(_ id: String) {
+        dismissSelectionForNavigation()
+        let query = navigation.isSearching ? trimmedQuery : nil
+        navigation.openCatalogAlbum(id, resumeQuery: query)
+        searchText = ""
+        persistNavigation()
+        library.ensureCatalogDetail(id)
+    }
+
+    func openMetadataDialog(trackID: String) {
+        guard let items = library.metadataMarks[trackID], !items.isEmpty else { return }
+        metadataDialog = MetadataDialog(
+            trackID: trackID,
+            trackTitle: track(trackID)?.title ?? "",
+            items: items
+        )
+    }
+
+    func closeMetadataDialog() {
+        metadataDialog = nil
+    }
+
+    func applyMetadataDifference(_ difference: MetadataDifference) {
+        guard let trackID = metadataDialog?.trackID else { return }
+        Task {
+            await library.applyMetadata(difference, on: trackID)
+            let items = library.metadataMarks[trackID] ?? []
+            if items.isEmpty || metadataDialog?.trackID != trackID {
+                if metadataDialog?.trackID == trackID { metadataDialog = nil }
+                return
+            }
+            metadataDialog?.items = items
+        }
+    }
+
+    func applyAllMetadataDifferences() {
+        guard let dialog = metadataDialog else { return }
+        let items = dialog.items
+        Task {
+            for item in items {
+                await library.applyMetadata(item, on: dialog.trackID)
+            }
+            if metadataDialog?.trackID == dialog.trackID {
+                metadataDialog = nil
+            }
+        }
+    }
+
+    func ignoreMetadataDifferences() {
+        guard let trackID = metadataDialog?.trackID else { return }
+        Task {
+            await library.ignoreMetadata(on: trackID)
+            if metadataDialog?.trackID == trackID {
+                metadataDialog = nil
+            }
+        }
+    }
+
+    private func scheduleCatalogSearch() {
+        catalogSearchTask?.cancel()
+        let query = trimmedQuery
+        guard !query.isEmpty else {
+            catalogSearchResults = []
+            catalogSearchPending = false
+            return
+        }
+        catalogSearchPending = true
+        catalogSearchTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard let self, !Task.isCancelled else { return }
+            let results = await self.library.searchCatalog(query)
+            guard !Task.isCancelled, self.trimmedQuery == query else { return }
+            self.catalogSearchResults = results
+            self.catalogSearchPending = false
+        }
     }
 
     func revealInFinder(_ ids: [String]) {

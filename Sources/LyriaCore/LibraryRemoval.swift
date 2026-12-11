@@ -14,16 +14,16 @@ public enum LibraryRemovalTrackOutcome: Equatable, Sendable {
     case failed
 }
 
-/// Confirmation and toast copy for 「从曲库移除」 / 「移到废纸篓」.
+/// Confirmation and toast copy for 「从我的音乐移除」 / 「移到废纸篓」.
 public enum LibraryRemovalCopy {
     public static let deleteFailed = "移除曲目失败"
 
     public static func confirmTitle(count: Int, singleTitle: String?) -> String {
         if count <= 1 {
-            guard let singleTitle, !singleTitle.isEmpty else { return "从曲库移除？" }
-            return "从曲库移除「\(singleTitle)」？"
+            guard let singleTitle, !singleTitle.isEmpty else { return "从我的音乐移除？" }
+            return "从我的音乐移除「\(singleTitle)」？"
         }
-        return "从曲库移除 \(count) 首？"
+        return "从我的音乐移除 \(count) 首？"
     }
 
     public static func confirmMessage(mentionsICloud: Bool) -> String {
@@ -33,8 +33,8 @@ public enum LibraryRemovalCopy {
     }
 
     public static func libraryOnlyToast(count: Int, singleTitle: String) -> String {
-        if count <= 1 { return "已从曲库移除「\(singleTitle)」" }
-        return "已从曲库移除 \(count) 首"
+        if count <= 1 { return "已从我的音乐移除「\(singleTitle)」" }
+        return "已从我的音乐移除 \(count) 首"
     }
 
     /// Failed wins. Any trashed path with no failure is success, even if other paths are missing.
@@ -54,12 +54,12 @@ public enum LibraryRemovalCopy {
             return "已移到废纸篓 \(success) 首"
         }
         if success == 0, failed == 0 {
-            if outcomes.count == 1 { return "已从曲库移除「\(singleTitle)」，找不到文件" }
-            return "已从曲库移除 \(missing) 首，找不到文件"
+            if outcomes.count == 1 { return "已从我的音乐移除「\(singleTitle)」，找不到文件" }
+            return "已从我的音乐移除 \(missing) 首，找不到文件"
         }
         if success == 0, missing == 0 {
-            if outcomes.count == 1 { return "已从曲库移除「\(singleTitle)」，没能移到废纸篓" }
-            return "已从曲库移除 \(failed) 首，没能移到废纸篓"
+            if outcomes.count == 1 { return "已从我的音乐移除「\(singleTitle)」，没能移到废纸篓" }
+            return "已从我的音乐移除 \(failed) 首，没能移到废纸篓"
         }
         if success > 0, failed == 0 {
             return "已移到废纸篓 \(success) 首，\(missing) 首找不到文件"
@@ -70,6 +70,6 @@ public enum LibraryRemovalCopy {
         if success > 0 {
             return "已移到废纸篓 \(success) 首，\(missing) 首找不到文件，\(failed) 首没能移到废纸篓"
         }
-        return "已从曲库移除 \(missing + failed) 首，\(missing) 首找不到文件，\(failed) 首没能移到废纸篓"
+        return "已从我的音乐移除 \(missing + failed) 首，\(missing) 首找不到文件，\(failed) 首没能移到废纸篓"
     }
 }

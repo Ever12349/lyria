@@ -10,6 +10,7 @@ struct TrackTableRepresentable: NSViewRepresentable {
     var selectedIDs: Set<String>
     var currentID: String?
     var playing: Bool
+    var markedIDs: Set<String>
     var store: AppSession
 
     func makeCoordinator() -> Coordinator {
@@ -34,7 +35,8 @@ struct TrackTableRepresentable: NSViewRepresentable {
             playlistID: playlistID,
             selectedIDs: selectedIDs,
             currentID: currentID,
-            playing: playing
+            playing: playing,
+            markedIDs: markedIDs
         )
         view.applyChromeTop(chromeTop)
     }
@@ -49,6 +51,7 @@ final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private var selectedIDs: Set<String> = []
     private var currentID: String?
     private var playing = false
+    private var markedIDs: Set<String> = []
     private var renderedIDs: [String] = []
 
     init(store: AppSession) {
@@ -67,7 +70,8 @@ final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         playlistID: String?,
         selectedIDs: Set<String>,
         currentID: String?,
-        playing: Bool
+        playing: Bool,
+        markedIDs: Set<String>
     ) {
         let ids = tracks.map(\.id)
         let structureChanged = ids != renderedIDs
@@ -76,6 +80,7 @@ final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             && selectedIDs == self.selectedIDs
             && currentID == self.currentID
             && playing == self.playing
+            && markedIDs == self.markedIDs
             && tracks == self.tracks
         if unchanged { return }
         self.tracks = tracks
@@ -83,6 +88,7 @@ final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         self.selectedIDs = selectedIDs
         self.currentID = currentID
         self.playing = playing
+        self.markedIDs = markedIDs
         renderedIDs = ids
         guard let table else { return }
         if structureChanged {
@@ -641,7 +647,8 @@ final class LyriaTrackCell: NSView {
             playlistID: snapshot.playlistID,
             isCurrent: snapshot.isCurrent,
             playing: snapshot.playing,
-            hovering: hovering
+            hovering: hovering,
+            marked: snapshot.store.library.metadataMarks[snapshot.track.id]?.isEmpty == false
         )
         guard host != lastHostChrome else { return }
         lastHostChrome = host
@@ -692,6 +699,7 @@ private struct HostChrome: Equatable {
     var isCurrent: Bool
     var playing: Bool
     var hovering: Bool
+    var marked: Bool
 }
 
 private final class PassThroughLabel: NSTextField {
@@ -707,43 +715,61 @@ private struct CoverChrome: View {
     var store: AppSession
 
     var body: some View {
-        Button {
-            store.coverPressed(track, in: list)
-        } label: {
-            CoverArt(
-                seed: track.albumId ?? track.id,
-                artworkPath: track.artworkPath,
-                cornerRadius: 8,
-                displaySize: CGSize(width: TrackTableMetrics.coverSize, height: TrackTableMetrics.coverSize)
-            )
-                .overlay {
-                    if isCurrent {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color.black.opacity(0.55))
-                            if hovering {
-                                Image(systemName: playing ? "pause.fill" : "play.fill")
+        let marked = store.library.metadataMarks[track.id]?.isEmpty == false
+        ZStack(alignment: .topTrailing) {
+            Button {
+                store.coverPressed(track, in: list)
+            } label: {
+                CoverArt(
+                    seed: track.albumId ?? track.id,
+                    artworkPath: track.artworkPath,
+                    cornerRadius: 8,
+                    displaySize: CGSize(width: TrackTableMetrics.coverSize, height: TrackTableMetrics.coverSize)
+                )
+                    .overlay {
+                        if isCurrent {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(Color.black.opacity(0.55))
+                                if hovering {
+                                    Image(systemName: playing ? "pause.fill" : "play.fill")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(.white)
+                                } else {
+                                    EqualizerBars(animated: playing)
+                                        .frame(width: 22, height: 16)
+                                }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        } else if hovering {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(Color.black.opacity(0.45))
+                                Image(systemName: "play.fill")
                                     .font(.system(size: 14, weight: .bold))
                                     .foregroundStyle(.white)
-                            } else {
-                                EqualizerBars(animated: playing)
-                                    .frame(width: 22, height: 16)
                             }
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    } else if hovering {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color.black.opacity(0.45))
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(.white)
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
+            }
+            .buttonStyle(.plain)
+            if marked {
+                Button {
+                    store.openMetadataDialog(trackID: track.id)
+                } label: {
+                    Circle()
+                        .fill(LyriaTheme.primary)
+                        .frame(width: 8, height: 8)
+                        .padding(3)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("专辑资料不一致")
+                .help("专辑资料不一致")
+            }
         }
-        .buttonStyle(.plain)
+        .frame(width: TrackTableMetrics.coverSize, height: TrackTableMetrics.coverSize)
     }
 }
 
@@ -945,7 +971,7 @@ enum TrackContextMenu {
             menu.addItem(.separator())
             menu.add(title: "从播放列表移除") { store.removeFromPlaylist(targets, playlistID: playlistID) }
         }
-        menu.add(title: "从曲库移除") { store.requestLibraryRemoval(targets) }
+        menu.add(title: "从我的音乐移除") { store.requestLibraryRemoval(targets) }
         return menu
     }
 

@@ -33,14 +33,14 @@ final class SectionNavigationTests: XCTestCase {
         nav.openArtist("ada")
         nav.select(.playlists)
         nav.openPlaylist("p1")
-        nav.showLibraryHome()
-        XCTAssertEqual(nav.section, .library)
-        XCTAssertEqual(nav.page, .library)
+        nav.showCatalogHome()
+        XCTAssertEqual(nav.section, .catalog)
+        XCTAssertEqual(nav.page, .catalog)
         XCTAssertEqual(nav.stack(for: .artists), [.artists, .artist("ada")])
         XCTAssertEqual(nav.stack(for: .playlists), [.playlists, .playlist("p1")])
-        let generation = nav.rootGeneration[.library]
-        nav.showLibraryHome()
-        XCTAssertEqual(nav.rootGeneration[.library], (generation ?? 0) + 1)
+        let generation = nav.rootGeneration[.catalog]
+        nav.showCatalogHome()
+        XCTAssertEqual(nav.rootGeneration[.catalog], (generation ?? 0) + 1)
         XCTAssertEqual(nav.stack(for: .artists), [.artists, .artist("ada")])
     }
 
@@ -76,6 +76,7 @@ final class SectionNavigationTests: XCTestCase {
 
     func testAlbumFromLibraryPushesOnTheLibraryStack() {
         var nav = SectionNavigation()
+        nav.select(.library)
         nav.openAlbum("hits")
         XCTAssertEqual(nav.section, .library)
         XCTAssertEqual(nav.page, .album("hits"))
@@ -91,6 +92,7 @@ final class SectionNavigationTests: XCTestCase {
 
     func testOpenArtistFromLibraryDoesNotSwitchSection() {
         var nav = SectionNavigation()
+        nav.select(.library)
         nav.openAlbum("hits")
         nav.openArtist("ada")
         XCTAssertEqual(nav.section, .library)
@@ -102,6 +104,7 @@ final class SectionNavigationTests: XCTestCase {
 
     func testOpeningThePageAlreadyOnTopDoesNotPushAgain() {
         var nav = SectionNavigation()
+        nav.select(.library)
         nav.openAlbum("hits")
         nav.openAlbum("hits")
         XCTAssertEqual(nav.stack(for: .library), [.library, .album("hits")])
@@ -257,8 +260,8 @@ final class SectionNavigationTests: XCTestCase {
     func testLogoLeavesADirectPlaylistInPlace() {
         var nav = SectionNavigation()
         nav.showPlaylist("p1")
-        nav.showLibraryHome()
-        XCTAssertEqual(nav.section, .library)
+        nav.showCatalogHome()
+        XCTAssertEqual(nav.section, .catalog)
         XCTAssertEqual(nav.stack(for: .playlists), [.playlist("p1")])
     }
 
@@ -310,5 +313,20 @@ final class SectionNavigationTests: XCTestCase {
             playlistIDs: ["p1"]
         )
         XCTAssertEqual(nav.stack(for: .playlists), [.playlists, .playlist("p1")])
+    }
+
+    func testFreshNavigationOpensTheCatalog() {
+        let nav = SectionNavigation()
+        XCTAssertEqual(nav.section, .catalog)
+        XCTAssertEqual(nav.page, .catalog)
+    }
+
+    func testCatalogAlbumStaysWhenLocalAlbumsArePruned() {
+        var nav = SectionNavigation()
+        nav.openCatalogAlbum("mbid-1")
+        nav.pruneInvalidPages(artistIDs: [], albumIDs: [], playlistIDs: [])
+        XCTAssertEqual(nav.section, .catalog)
+        XCTAssertEqual(nav.stack(for: .catalog), [.catalog, .catalogAlbum("mbid-1")])
+        XCTAssertEqual(LibraryPage(stackKey: "catalog-album:mbid-1"), .catalogAlbum("mbid-1"))
     }
 }

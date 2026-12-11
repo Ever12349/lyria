@@ -2,9 +2,9 @@ import Foundation
 
 public enum AgentCopy {
     public static let productVersion = "0.1.0"
-    public static let notFound = "曲库里没有这首"
+    public static let notFound = "我的音乐里没有这首"
     public static let notReady = "没有正在播放的曲目"
-    public static let databaseFailed = "曲库数据库打开失败"
+    public static let databaseFailed = "我的音乐数据库打开失败"
     public static let notListening = "Lyria 正在运行，但 MCP 没有在监听"
     public static let launchFailed = "无法启动 Lyria"
     public static let idAndURI = "id 和 uri 只能填一个"

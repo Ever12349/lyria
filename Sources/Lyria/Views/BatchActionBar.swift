@@ -19,7 +19,7 @@ struct BatchActionBar: View {
                     store.removeFromPlaylist(store.orderedSelectionIDs(), playlistID: playlistID)
                 }
             }
-            iconButton("trash", label: "从曲库移除", danger: true) {
+            iconButton("trash", label: "从我的音乐移除", danger: true) {
                 store.requestLibraryRemoval(store.orderedSelectionIDs())
             }
             iconButton("xmark", label: "清除") {

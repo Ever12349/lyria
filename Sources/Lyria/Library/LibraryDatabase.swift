@@ -59,7 +59,7 @@ struct PendingLoudness: Sendable {
 
 /// Serial SQLite writer. Readers go through the same actor.
 actor LibraryDatabase {
-    private let connection = SQLiteConnection()
+    let connection = SQLiteConnection()
     private var isOpen = false
 
     func open(path: String) throws {
@@ -316,7 +316,8 @@ actor LibraryDatabase {
                       artist_id = ?, album_id = ?, duration_ms = ?, year = ?, size = ?, mtime = ?,
                       missing = 0, encoding_suspect = ?, icloud_offline = ?, updated_at = ?,
                       integrated_lufs = CASE WHEN ? = 1 THEN NULL ELSE integrated_lufs END,
-                      loudness_ready = CASE WHEN ? = 1 THEN 0 ELSE loudness_ready END
+                      loudness_ready = CASE WHEN ? = 1 THEN 0 ELSE loudness_ready END,
+                      tag_album_name = ?, tag_year = ?
                     WHERE id = ?
                     """,
                     [
@@ -336,6 +337,8 @@ actor LibraryDatabase {
                         .int(Self.now),
                         .int(fileChanged ? 1 : 0),
                         .int(fileChanged ? 1 : 0),
+                        .text(record.albumName),
+                        .int(Int64(record.year)),
                         .text(trackID),
                     ]
                 )
@@ -346,8 +349,8 @@ actor LibraryDatabase {
                     INSERT INTO tracks (
                       id, path, aliases_json, title, artist_name, album_name, artist_id, album_id,
                       duration_ms, year, size, mtime, missing, encoding_suspect, icloud_offline,
-                      updated_at, added_at
-                    ) VALUES (?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+                      updated_at, added_at, tag_album_name, tag_year
+                    ) VALUES (?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
                     """,
                     [
                         .text(trackID),
@@ -365,6 +368,8 @@ actor LibraryDatabase {
                         .int(record.icloudOffline ? 1 : 0),
                         .int(stamp),
                         .int(stamp),
+                        .text(record.albumName),
+                        .int(Int64(record.year)),
                     ]
                 )
             }
@@ -384,6 +389,7 @@ actor LibraryDatabase {
             if let albumID = record.albumID {
                 try refreshAlbum(albumID)
             }
+            try reapplyMetadata(trackID: trackID, fileAlbum: record.albumName, fileYear: record.year)
             return trackID
         }
     }
@@ -483,6 +489,8 @@ actor LibraryDatabase {
                 )
                 if let albumID, !albumID.isEmpty { albumIDs.append(albumID) }
                 try connection.run("DELETE FROM playlist_tracks WHERE track_id = ?", [.text(id)])
+                try connection.run("DELETE FROM metadata_state WHERE track_id = ?", [.text(id)])
+                try connection.run("DELETE FROM metadata_ignore WHERE scope = 'track' AND scope_id = ?", [.text(id)])
                 try connection.run("DELETE FROM tracks WHERE id = ?", [.text(id)])
             }
             for albumID in Set(albumIDs) {
@@ -500,6 +508,8 @@ actor LibraryDatabase {
             try connection.run("DELETE FROM tracks")
             try connection.run("DELETE FROM artists")
             try connection.run("DELETE FROM albums")
+            try connection.run("DELETE FROM metadata_state")
+            try connection.run("DELETE FROM metadata_ignore")
         }
     }
 
@@ -819,7 +829,7 @@ actor LibraryDatabase {
     }
 
     /// Name, year, and artwork from member tracks so a later scan does not reshuffle them.
-    private func refreshAlbum(_ albumID: String) throws {
+    func refreshAlbum(_ albumID: String) throws {
         var members: [AlbumMember] = []
         try connection.run(
             "SELECT id, album_name, year FROM tracks WHERE album_id = ? ORDER BY id",
@@ -1000,7 +1010,7 @@ actor LibraryDatabase {
         return found
     }
 
-    private static var now: Int64 { Int64(Date().timeIntervalSince1970) }
+    static var now: Int64 { Int64(Date().timeIntervalSince1970) }
 
     static func decodeAliases(_ json: String) -> [String] {
         guard let data = json.data(using: .utf8),
@@ -1048,7 +1058,7 @@ final class SQLiteConnection: @unchecked Sendable {
             sqlite3_open_v2(pointer, &opened, flags, nil)
         }
         guard result == SQLITE_OK, let opened else {
-            throw SQLiteError(message: "无法打开曲库数据库")
+            throw SQLiteError(message: "无法打开我的音乐数据库")
         }
         handle = opened
         try run("PRAGMA journal_mode = WAL")
@@ -1080,6 +1090,13 @@ final class SQLiteConnection: @unchecked Sendable {
             try transaction {
                 try exec(Schema.v4)
                 try exec("PRAGMA user_version = 4")
+            }
+            version = 4
+        }
+        if version < 5 {
+            try transaction {
+                try exec(Schema.v5)
+                try exec("PRAGMA user_version = 5")
             }
         }
     }
