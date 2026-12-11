@@ -648,7 +648,7 @@ final class LyriaTrackCell: NSView {
             isCurrent: snapshot.isCurrent,
             playing: snapshot.playing,
             hovering: hovering,
-            marked: markedIDs.contains(snapshot.track.id)
+            marked: snapshot.store.library.metadataMarks[snapshot.track.id]?.isEmpty == false
         )
         guard host != lastHostChrome else { return }
         lastHostChrome = host

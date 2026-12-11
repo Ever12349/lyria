@@ -118,7 +118,6 @@
 		A1MB00000000000000000018 /* MetadataFillTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000017 /* MetadataFillTests.swift */; };
 		A1MB00000000000000000022 /* OnlineCatalogDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000021 /* OnlineCatalogDatabase.swift */; };
 		A1MB00000000000000000024 /* MusicBrainzClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000023 /* MusicBrainzClient.swift */; };
-		A1MB00000000000000000026 /* CatalogWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000025 /* CatalogWork.swift */; };
 		A1MB00000000000000000028 /* CatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000027 /* CatalogView.swift */; };
 		A1MB0000000000000000002A /* MetadataDiffDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000029 /* MetadataDiffDialog.swift */; };
 /* End PBXBuildFile section */
@@ -236,7 +235,6 @@
 		A1MB00000000000000000017 /* MetadataFillTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataFillTests.swift; sourceTree = "<group>"; };
 		A1MB00000000000000000021 /* OnlineCatalogDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineCatalogDatabase.swift; sourceTree = "<group>"; };
 		A1MB00000000000000000023 /* MusicBrainzClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicBrainzClient.swift; sourceTree = "<group>"; };
-		A1MB00000000000000000025 /* CatalogWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogWork.swift; sourceTree = "<group>"; };
 		A1MB00000000000000000027 /* CatalogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogView.swift; sourceTree = "<group>"; };
 		A1MB00000000000000000029 /* MetadataDiffDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataDiffDialog.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -376,7 +374,6 @@
 				A1C0000000000000000000E7 /* LoudnessBackfill.swift */,
 				A1MB00000000000000000021 /* OnlineCatalogDatabase.swift */,
 				A1MB00000000000000000023 /* MusicBrainzClient.swift */,
-				A1MB00000000000000000025 /* CatalogWork.swift */,
 			);
 			path = Library;
 			sourceTree = "<group>";
@@ -592,7 +589,6 @@
 				A1C100000000000000000108 /* LibraryStore.swift in Sources */,
 				A1MB00000000000000000022 /* OnlineCatalogDatabase.swift in Sources */,
 				A1MB00000000000000000024 /* MusicBrainzClient.swift in Sources */,
-				A1MB00000000000000000026 /* CatalogWork.swift in Sources */,
 				A1MB00000000000000000028 /* CatalogView.swift in Sources */,
 				A1MB0000000000000000002A /* MetadataDiffDialog.swift in Sources */,
 				A1C0000000000000000000E6 /* LoudnessAnalyzer.swift in Sources */,
