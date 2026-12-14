@@ -55,17 +55,35 @@ final class AgentCommands {
 
     /// `nil` means the tool name is not a product tool. MCP turns that into a protocol error.
     func executeTool(name: String, arguments: [String: Any]) async -> AgentReply? {
+        switch toolAction(name: name, arguments: arguments) {
+        case .unknown:
+            return nil
+        case .failure(let failure):
+            return .failure(failure)
+        case .action(let action):
+            return await execute(action)
+        }
+    }
+
+    private enum ToolAction {
+        case unknown
+        case failure(AgentFailure)
+        case action(HTTPAction)
+    }
+
+    /// Parses MCP arguments into the same action HTTP already classified. Validation messages stay here; `execute` performs the command.
+    private func toolAction(name: String, arguments: [String: Any]) -> ToolAction {
         switch name {
         case "lyria_status":
-            return await statusReply()
+            return .action(.status)
         case "lyria_pause":
-            return await playback(engine.agentPause())
+            return .action(.pause)
         case "lyria_toggle":
-            return await playback(engine.agentToggle())
+            return .action(.toggle)
         case "lyria_next":
-            return await playback(engine.agentNext())
+            return .action(.next)
         case "lyria_previous":
-            return await playback(engine.agentPrevious())
+            return .action(.previous)
         case "lyria_seek":
             guard let raw = arguments["positionMs"] else {
                 return .failure(.badRequest(AgentCopy.needPosition))
@@ -73,33 +91,42 @@ final class AgentCommands {
             guard let number = AgentJSONFields.number(raw), let ms = AgentJSONFields.int(number) else {
                 return .failure(.badRequest(AgentCopy.positionType))
             }
-            return await playback(engine.agentSeek(ms: ms))
+            return .action(.seek(ms))
         case "lyria_shuffle":
             guard let enabled = AgentJSONFields.bool(arguments["enabled"]) else {
                 return .failure(.badRequest(AgentCopy.needEnabled))
             }
-            return await playback(engine.agentSetShuffle(enabled))
+            return .action(.shuffle(enabled))
         case "lyria_repeat":
             guard let raw = arguments["mode"] as? String, let mode = RepeatMode(rawValue: raw) else {
                 return .failure(.badRequest(AgentCopy.badMode))
             }
-            return await playback(engine.agentSetRepeat(mode))
+            return .action(.repeatMode(mode))
         case "lyria_play":
-            return await play(arguments)
+            switch playRequest(arguments) {
+            case .failure(let failure): return .failure(failure)
+            case .success(let request): return .action(.play(request))
+            }
         case "lyria_search":
-            return search(arguments)
+            switch searchRequest(arguments) {
+            case .failure(let failure): return .failure(failure)
+            case .success(let found): return .action(.search(query: found.query, limit: found.limit))
+            }
         case "lyria_queue_list":
-            return await queueList()
+            return .action(.queueList)
         case "lyria_queue_add":
-            return await queueAdd(arguments)
+            switch queueAddRequest(arguments) {
+            case .failure(let failure): return .failure(failure)
+            case .success(let found): return .action(.queueAdd(found.target, found.position))
+            }
         case "lyria_queue_clear":
-            return await playback(engine.agentQueueClear())
+            return .action(.queueClear)
         default:
-            return nil
+            return .unknown
         }
     }
 
-    private func play(_ arguments: [String: Any]) async -> AgentReply {
+    private func playRequest(_ arguments: [String: Any]) -> Result<PlayRequest, AgentFailure> {
         let id: PlayField
         let uri: PlayField
         switch AgentJSONFields.playField(arguments, "id") {
@@ -110,12 +137,7 @@ final class AgentCommands {
         case .failure(let failure): return .failure(failure)
         case .success(let field): uri = field
         }
-        switch AgentContract.parsePlay(id: id, uri: uri) {
-        case .failure(let failure):
-            return .failure(failure)
-        case .success(let request):
-            return await play(request)
-        }
+        return AgentContract.parsePlay(id: id, uri: uri)
     }
 
     private func play(_ request: PlayRequest) async -> AgentReply {
@@ -133,7 +155,7 @@ final class AgentCommands {
         }
     }
 
-    private func queueAdd(_ arguments: [String: Any]) async -> AgentReply {
+    private func queueAddRequest(_ arguments: [String: Any]) -> Result<(target: QueueAddTarget, position: QueueAddPosition), AgentFailure> {
         let id: PlayField
         let uri: PlayField
         switch AgentJSONFields.playField(arguments, "id") {
@@ -149,12 +171,10 @@ final class AgentCommands {
         case .failure(let failure): return .failure(failure)
         case .success(let value): target = value
         }
-        let position: QueueAddPosition
         switch AgentContract.parseQueuePosition(AgentJSONFields.suppliedText(arguments, "position")) {
         case .failure(let failure): return .failure(failure)
-        case .success(let value): position = value
+        case .success(let position): return .success((target: target, position: position))
         }
-        return await queueAdd(target, position: position)
     }
 
     private func queueAdd(_ target: QueueAddTarget, position: QueueAddPosition) async -> AgentReply {
@@ -173,23 +193,20 @@ final class AgentCommands {
         }
     }
 
-    private func search(_ arguments: [String: Any]) -> AgentReply {
+    private func searchRequest(_ arguments: [String: Any]) -> Result<(query: String, limit: Int), AgentFailure> {
         guard let query = arguments["q"] as? String,
               !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return .failure(.badRequest(AgentCopy.needQ)) }
-        let limit: Int
         if let raw = arguments["limit"] {
             guard let number = AgentJSONFields.number(raw) else {
                 return .failure(.badRequest(AgentCopy.limitType))
             }
             switch LibrarySearch.parseLimit(number) {
             case .failure(let failure): return .failure(failure)
-            case .success(let value): limit = value
+            case .success(let limit): return .success((query: query, limit: limit))
             }
-        } else {
-            limit = LibrarySearch.defaultLimit
         }
-        return search(query: query, limit: limit)
+        return .success((query: query, limit: LibrarySearch.defaultLimit))
     }
 
     private func search(query: String, limit: Int) -> AgentReply {

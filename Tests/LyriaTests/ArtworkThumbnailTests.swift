@@ -149,6 +149,41 @@ final class ArtworkThumbnailTests: XCTestCase {
         XCTAssertNotNil(cache.memoryData(for: key))
         XCTAssertTrue(FileManager.default.fileExists(atPath: cache.diskURL(for: key).path))
     }
+
+    func testInvalidateDuringEncodeDropsTheThumbnail() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("cover.jpg")
+        try? Data("cover-bytes".utf8).write(to: source)
+        let decoder = GatedDecoder()
+        let cache = ArtworkThumbnailCache(
+            directory: root.appendingPathComponent("thumbs", isDirectory: true),
+            decoder: decoder
+        )
+        let stamp = ArtworkThumbnails.stamp(atPath: source.path)!
+        let key = ArtworkThumbKey(
+            sourcePath: source.path,
+            bucket: 128,
+            fileSize: stamp.size,
+            modifiedMilliseconds: stamp.modifiedMilliseconds
+        )
+
+        let pending = Task { await cache.thumbnailJPEG(sourcePath: source.path, bucket: 128) }
+        let deadline = Date().addingTimeInterval(2)
+        while !decoder.hasEntered, Date() < deadline {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(decoder.hasEntered)
+        cache.invalidate(sourcePath: source.path)
+        decoder.allowFinish()
+        let result = await pending.value
+
+        XCTAssertNil(result)
+        XCTAssertNil(cache.memoryData(for: key))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.diskURL(for: key).path))
+        XCTAssertEqual(try? Data(contentsOf: source), Data("cover-bytes".utf8))
+    }
 }
 
 #if canImport(ImageIO)
@@ -223,6 +258,38 @@ extension ArtworkThumbnailTests {
     private struct TestImageError: Error {}
 }
 #endif
+
+private final class GatedDecoder: ArtworkThumbDecoding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var entered = false
+    private var released = false
+
+    var hasEntered: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return entered
+    }
+
+    func allowFinish() {
+        lock.lock()
+        released = true
+        lock.unlock()
+    }
+
+    func makeThumbnailJPEG(sourceURL: URL, maxPixelSize: Int) -> Data? {
+        lock.lock()
+        entered = true
+        lock.unlock()
+        while true {
+            lock.lock()
+            let go = released
+            lock.unlock()
+            if go { break }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        return Data("gated-thumb-\(maxPixelSize)-\(sourceURL.lastPathComponent)".utf8)
+    }
+}
 
 private final class CountingDecoder: ArtworkThumbDecoding, @unchecked Sendable {
     private let lock = NSLock()

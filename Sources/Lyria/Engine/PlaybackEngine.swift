@@ -676,39 +676,63 @@ actor PlaybackEngine {
     }
 
     private func start(_ track: ResolvedTrack, token: Int) async -> Bool {
-        if let block = blocker(for: track) {
+        switch await prepareCurrentItem(track, token: token) {
+        case .blocked(let block):
             refuse(block)
             return false
-        }
-        let item = AVPlayerItem(url: URL(fileURLWithPath: track.path))
-        host.player.replaceCurrentItem(with: item)
-        let ready = await host.waitUntilReady(item)
-        let owns = token == generation
-        guard owns, ready else {
-            if host.player.currentItem === item {
-                host.player.replaceCurrentItem(with: nil)
-            }
+        case .rejected(let owns, let unsupported):
             if owns {
-                let unsupported = item.status == .failed && Self.isUnsupportedFormat(item.error)
                 refuse(unsupported ? .unsupportedFormat : .failed)
             }
             return false
+        case .ready(let item):
+            durationMs = measuredDurationMs(item, fallback: 0)
+            positionMs = 0
+            applyPlaybackVolume(for: track, ramp: false)
+            host.player.play()
+            playing = true
+            lastError = nil
+            return true
         }
-        host.observeEnd(of: item, owner: self, token: token)
-        let seconds = item.duration.seconds
-        durationMs = seconds.isFinite && seconds > 0 ? Int((seconds * 1000).rounded()) : 0
-        positionMs = 0
-        applyPlaybackVolume(for: track, ramp: false)
-        host.player.play()
-        playing = true
-        lastError = nil
-        return true
     }
 
     private func loadPaused(_ track: ResolvedTrack, token: Int, positionMs saved: Int) async -> Bool {
-        if let block = blocker(for: track) {
+        switch await prepareCurrentItem(track, token: token) {
+        case .blocked(let block):
             lastError = PlaybackErrorCode.code(for: block)
             return false
+        case .rejected(let owns, let unsupported):
+            if owns {
+                lastError = PlaybackErrorCode.code(for: unsupported ? .unsupportedFormat : .failed)
+            }
+            return false
+        case .ready(let item):
+            durationMs = measuredDurationMs(item, fallback: max(0, track.durationMs))
+            positionMs = durationMs > 0 ? min(max(0, saved), durationMs) : max(0, saved)
+            applyPlaybackVolume(for: track, ramp: false)
+            host.player.pause()
+            playing = false
+            lastError = nil
+            if durationMs > 0, positionMs > 0 {
+                ignoreClock = true
+                let time = CMTime(seconds: Double(positionMs) / 1000, preferredTimescale: 600)
+                await host.seek(to: time)
+                ignoreClock = false
+            }
+            return true
+        }
+    }
+
+    private enum PreparedItem {
+        case blocked(PlaybackBlock)
+        case ready(AVPlayerItem)
+        case rejected(owns: Bool, unsupported: Bool)
+    }
+
+    /// Installs the current item when this token still owns the generation. Blocked and rejected paths stay with the caller: play announces, restore only records the error.
+    private func prepareCurrentItem(_ track: ResolvedTrack, token: Int) async -> PreparedItem {
+        if let block = blocker(for: track) {
+            return .blocked(block)
         }
         let item = AVPlayerItem(url: URL(fileURLWithPath: track.path))
         host.player.replaceCurrentItem(with: item)
@@ -718,28 +742,17 @@ actor PlaybackEngine {
             if host.player.currentItem === item {
                 host.player.replaceCurrentItem(with: nil)
             }
-            if owns {
-                lastError = PlaybackErrorCode.code(
-                    for: item.status == .failed && Self.isUnsupportedFormat(item.error) ? .unsupportedFormat : .failed
-                )
-            }
-            return false
+            let unsupported = item.status == .failed && Self.isUnsupportedFormat(item.error)
+            return .rejected(owns: owns, unsupported: unsupported)
         }
         host.observeEnd(of: item, owner: self, token: token)
+        return .ready(item)
+    }
+
+    private func measuredDurationMs(_ item: AVPlayerItem, fallback: Int) -> Int {
         let seconds = item.duration.seconds
-        durationMs = seconds.isFinite && seconds > 0 ? Int((seconds * 1000).rounded()) : max(0, track.durationMs)
-        positionMs = durationMs > 0 ? min(max(0, saved), durationMs) : max(0, saved)
-        applyPlaybackVolume(for: track, ramp: false)
-        host.player.pause()
-        playing = false
-        lastError = nil
-        if durationMs > 0, positionMs > 0 {
-            ignoreClock = true
-            let time = CMTime(seconds: Double(positionMs) / 1000, preferredTimescale: 600)
-            await host.seek(to: time)
-            ignoreClock = false
-        }
-        return true
+        guard seconds.isFinite, seconds > 0 else { return fallback }
+        return Int((seconds * 1000).rounded())
     }
 
     private func prepareAudio() {

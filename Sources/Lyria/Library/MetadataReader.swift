@@ -12,8 +12,6 @@ struct ReadMetadata {
 }
 
 enum MetadataReader {
-    static let audioExtensions: Set<String> = ["mp3", "m4a", "aac", "aiff", "aif", "wav", "flac"]
-
     /// Nil when AVFoundation cannot play the file. Tags fall back to empty strings.
     static func read(url: URL) async -> ReadMetadata? {
         let asset = AVURLAsset(url: url)

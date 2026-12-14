@@ -31,6 +31,7 @@
 		A1C100000000000000000104 /* SupportPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C100000000000000000004 /* SupportPaths.swift */; };
 		A1C100000000000000000105 /* MetadataReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C100000000000000000005 /* MetadataReader.swift */; };
 		A1C100000000000000000106 /* LibraryDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C100000000000000000006 /* LibraryDatabase.swift */; };
+		A1SQL00000000000000000002 /* SQLiteConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1SQL00000000000000000001 /* SQLiteConnection.swift */; };
 		A1C100000000000000000107 /* LibraryScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C100000000000000000007 /* LibraryScanner.swift */; };
 		A1C100000000000000000108 /* LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C100000000000000000008 /* LibraryStore.swift */; };
 		A1C000000000000000000021 /* Crockford.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C000000000000000000011 /* Crockford.swift */; };
@@ -149,6 +150,7 @@
 		A1C100000000000000000004 /* SupportPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportPaths.swift; sourceTree = "<group>"; };
 		A1C100000000000000000005 /* MetadataReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataReader.swift; sourceTree = "<group>"; };
 		A1C100000000000000000006 /* LibraryDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryDatabase.swift; sourceTree = "<group>"; };
+		A1SQL00000000000000000001 /* SQLiteConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteConnection.swift; sourceTree = "<group>"; };
 		A1C100000000000000000007 /* LibraryScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScanner.swift; sourceTree = "<group>"; };
 		A1C100000000000000000008 /* LibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryStore.swift; sourceTree = "<group>"; };
 		A1C000000000000000000011 /* Crockford.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Crockford.swift; sourceTree = "<group>"; };
@@ -370,6 +372,7 @@
 				A1C100000000000000000003 /* Schema.swift */,
 				A1C100000000000000000004 /* SupportPaths.swift */,
 				A1C100000000000000000006 /* LibraryDatabase.swift */,
+				A1SQL00000000000000000001 /* SQLiteConnection.swift */,
 				A1C100000000000000000007 /* LibraryScanner.swift */,
 				A1C100000000000000000005 /* MetadataReader.swift */,
 				A1C100000000000000000008 /* LibraryStore.swift */,
@@ -588,6 +591,7 @@
 				A1C100000000000000000104 /* SupportPaths.swift in Sources */,
 				A1C100000000000000000105 /* MetadataReader.swift in Sources */,
 				A1C100000000000000000106 /* LibraryDatabase.swift in Sources */,
+				A1SQL00000000000000000002 /* SQLiteConnection.swift in Sources */,
 				A1C100000000000000000107 /* LibraryScanner.swift in Sources */,
 				A1C100000000000000000108 /* LibraryStore.swift in Sources */,
 				A1MB00000000000000000022 /* OnlineCatalogDatabase.swift in Sources */,

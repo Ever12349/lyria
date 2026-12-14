@@ -204,7 +204,7 @@ enum LibraryScanner {
 
     private static func candidate(for url: URL) -> ScanCandidate? {
         let ext = url.pathExtension.lowercased()
-        guard MetadataReader.audioExtensions.contains(ext) else { return nil }
+        guard AudioContainer.fileExtensions.contains(ext) else { return nil }
         let keys: Set<URLResourceKey> = [
             .isRegularFileKey,
             .isUbiquitousItemKey,

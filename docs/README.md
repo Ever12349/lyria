@@ -1,7 +1,9 @@
 # Lyria 文档索引
 
 - 交互式全流程规格（Canvas）：[Lyria 全流程开发文档](https://cursor.com/canvas/store-669ca32f-ae0c-4bc0-be04-6e46150cff28/37c89944-4d8d-4256-b8f6-e516d782a9f4)
-- 仓库内 Markdown 规格：[`docs/dev-spec.md`](./dev-spec.md)
+- 仓库内 Markdown 规格：[`docs/dev-spec.md`](./dev-spec.md)（产品决策；正文里的旧目录以 [`architecture/overview.md`](./architecture/overview.md) 为准）
+- 当前代码结构：[`architecture/overview.md`](./architecture/overview.md)、[`module-boundaries.md`](./architecture/module-boundaries.md)、[`dependency-rules.md`](./architecture/dependency-rules.md)
+- 质量与未做项：[`quality/quality-report.md`](./quality/quality-report.md)、[`technical-debt.md`](./quality/technical-debt.md)、[`refactoring-history.md`](./quality/refactoring-history.md)
 - 每个按钮的操作和限制：[控件操作与限制](./dev-spec.md#控件操作与限制)
 - 窗口与壳层约定：[`../.design/docs/window-chrome.md`](../.design/docs/window-chrome.md)
 - UI 设计稿 PNG：[`../.design/ui-mocks/`](../.design/ui-mocks/)（01–14）

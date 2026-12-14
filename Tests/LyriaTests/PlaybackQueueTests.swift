@@ -160,6 +160,13 @@ final class PlaybackQueueTests: XCTestCase {
     }
 
     func testPlayabilityAndToastCopy() {
+        XCTAssertEqual(
+            AudioContainer.fileExtensions,
+            ["mp3", "m4a", "aac", "aiff", "aif", "wav", "flac"]
+        )
+        for ext in AudioContainer.fileExtensions where ext != "flac" {
+            XCTAssertEqual(AudioContainer.classify(path: "/a/b.\(ext)"), .supported)
+        }
         XCTAssertEqual(AudioContainer.classify(path: "/a/b.MP3"), .supported)
         XCTAssertEqual(AudioContainer.classify(path: "/a/b.flac"), .flac)
         XCTAssertEqual(AudioContainer.classify(path: "/a/b.ogg"), .unsupported)

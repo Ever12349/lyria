@@ -287,9 +287,8 @@ public final class ArtworkThumbnailCache: @unchecked Sendable {
         let seen = generation(of: key.sourcePath)
         if let cached = memoryData(for: key) { return cached }
         let file = diskURL(for: key)
-        if let stored = try? Data(contentsOf: file), !stored.isEmpty, generation(of: key.sourcePath) == seen {
-            storeMemory(stored, key: key)
-            return stored
+        if let stored = try? Data(contentsOf: file), !stored.isEmpty {
+            return commitMemory(stored, key: key, seen: seen) ? stored : nil
         }
         guard !Task.isCancelled, generation(of: key.sourcePath) == seen else { return nil }
         guard currentStampMatches(key) else { return nil }
@@ -301,7 +300,16 @@ public final class ArtworkThumbnailCache: @unchecked Sendable {
             return nil
         }
         writeDisk(data, key: key)
-        storeMemory(data, key: key)
+        guard commitMemory(data, key: key, seen: seen) else {
+            removeStoredFile(key)
+            return nil
+        }
+        if generation(of: key.sourcePath) != seen {
+            forgetMemory(key)
+            removeStoredFile(key)
+            return nil
+        }
+        removeOlderBucketFiles(key, seen: seen)
         return data
     }
 
@@ -312,11 +320,26 @@ public final class ArtworkThumbnailCache: @unchecked Sendable {
         )
     }
 
-    private func storeMemory(_ data: Data, key: ArtworkThumbKey) {
-        memory.setObject(data as NSData, forKey: key.token as NSString, cost: data.count)
+    /// Publishes `data` only when `seen` is still the generation captured before the encode.
+    private func commitMemory(_ data: Data, key: ArtworkThumbKey, seen: (epoch: Int, path: Int)) -> Bool {
         lock.lock()
+        defer { lock.unlock() }
+        let current = (epoch, generations[key.sourcePath, default: 0])
+        guard current == seen else { return false }
+        memory.setObject(data as NSData, forKey: key.token as NSString, cost: data.count)
         memoryIndex[key.sourcePath, default: []].insert(key.token)
+        return true
+    }
+
+    private func forgetMemory(_ key: ArtworkThumbKey) {
+        lock.lock()
+        memoryIndex[key.sourcePath]?.remove(key.token)
         lock.unlock()
+        memory.removeObject(forKey: key.token as NSString)
+    }
+
+    private func removeStoredFile(_ key: ArtworkThumbKey) {
+        try? FileManager.default.removeItem(at: diskURL(for: key))
     }
 
     private func writeDisk(_ data: Data, key: ArtworkThumbKey) {
@@ -332,13 +355,20 @@ public final class ArtworkThumbnailCache: @unchecked Sendable {
             try FileManager.default.moveItem(at: partial, to: url)
         } catch {
             try? FileManager.default.removeItem(at: partial)
+        }
+    }
+
+    /// Drops other files in this bucket after a write that is still current. A stale encode must not delete a newer file.
+    private func removeOlderBucketFiles(_ key: ArtworkThumbKey, seen: (epoch: Int, path: Int)) {
+        guard generation(of: key.sourcePath) == seen else { return }
+        let url = diskURL(for: key)
+        let folder = url.deletingLastPathComponent()
+        guard let siblings = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else {
             return
         }
-        if let siblings = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
-            let prefix = "\(key.bucket)-"
-            for sibling in siblings where sibling.lastPathComponent.hasPrefix(prefix) && sibling.lastPathComponent != url.lastPathComponent {
-                try? FileManager.default.removeItem(at: sibling)
-            }
+        let prefix = "\(key.bucket)-"
+        for sibling in siblings where sibling.lastPathComponent.hasPrefix(prefix) && sibling.lastPathComponent != url.lastPathComponent {
+            try? FileManager.default.removeItem(at: sibling)
         }
     }
 }

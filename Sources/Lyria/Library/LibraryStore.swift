@@ -156,10 +156,10 @@ final class LibraryStore: ObservableObject {
         panel.allowsOtherFileTypes = false
         panel.prompt = "添加"
         panel.message = "选择曲目"
-        panel.allowedContentTypes = MetadataReader.audioExtensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowedContentTypes = AudioContainer.fileExtensions.compactMap { UTType(filenameExtension: $0) }
         guard panel.runModal() == .OK else { return }
         let urls = panel.urls.filter { url in
-            MetadataReader.audioExtensions.contains(url.pathExtension.lowercased())
+            AudioContainer.fileExtensions.contains(url.pathExtension.lowercased())
         }
         guard !urls.isEmpty else { return }
         guard let cancellation = beginActivity(.add) else { return }

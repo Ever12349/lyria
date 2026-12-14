@@ -140,16 +140,14 @@ public enum AudioContainer: Equatable, Sendable {
     case flac
     case unsupported
 
+    /// Extensions the scanner and the add-files panel accept. FLAC is in this set; `classify` still reports it separately because playback depends on the system.
+    public static let fileExtensions: Set<String> = ["mp3", "m4a", "aac", "aiff", "aif", "wav", "flac"]
+
     public static func classify(path: String) -> AudioContainer {
         let ext = (path as NSString).pathExtension.lowercased()
-        switch ext {
-        case "mp3", "m4a", "aac", "aiff", "aif", "wav":
-            return .supported
-        case "flac":
-            return .flac
-        default:
-            return .unsupported
-        }
+        if ext == "flac" { return .flac }
+        if fileExtensions.contains(ext) { return .supported }
+        return .unsupported
     }
 }
 

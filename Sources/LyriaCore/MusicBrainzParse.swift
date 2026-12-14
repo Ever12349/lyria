@@ -55,7 +55,7 @@ public enum MusicBrainzParse {
         let payload = root["payload"] as? [String: Any]
         let rows = (payload?["releases"] as? [[String: Any]]) ?? (root["releases"] as? [[String: Any]]) ?? []
         return uniqueReleases(rows.compactMap { row in
-            let mbid = (row["release_mbid"] as? String) ?? (row["release_mbid"] as? String) ?? ""
+            let mbid = (row["release_mbid"] as? String) ?? ""
             guard !mbid.isEmpty else { return nil }
             let title = (row["release_name"] as? String) ?? ""
             guard !title.isEmpty else { return nil }
