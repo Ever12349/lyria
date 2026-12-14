@@ -120,6 +120,7 @@
 		A1MB00000000000000000024 /* MusicBrainzClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000023 /* MusicBrainzClient.swift */; };
 		A1MB00000000000000000028 /* CatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000027 /* CatalogView.swift */; };
 		A1MB0000000000000000002A /* MetadataDiffDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB00000000000000000029 /* MetadataDiffDialog.swift */; };
+		A1MB0000000000000000002C /* CatalogGenreEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1MB0000000000000000002B /* CatalogGenreEditor.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -237,6 +238,7 @@
 		A1MB00000000000000000023 /* MusicBrainzClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicBrainzClient.swift; sourceTree = "<group>"; };
 		A1MB00000000000000000027 /* CatalogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogView.swift; sourceTree = "<group>"; };
 		A1MB00000000000000000029 /* MetadataDiffDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataDiffDialog.swift; sourceTree = "<group>"; };
+		A1MB0000000000000000002B /* CatalogGenreEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogGenreEditor.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -344,6 +346,7 @@
 				A1C10000000000000000000C /* AddToPlaylistMenu.swift */,
 				A1C10000000000000000000D /* PlaylistNameDialog.swift */,
 				A1MB00000000000000000027 /* CatalogView.swift */,
+				A1MB0000000000000000002B /* CatalogGenreEditor.swift */,
 				A1MB00000000000000000029 /* MetadataDiffDialog.swift */,
 			);
 			path = Views;
@@ -590,6 +593,7 @@
 				A1MB00000000000000000022 /* OnlineCatalogDatabase.swift in Sources */,
 				A1MB00000000000000000024 /* MusicBrainzClient.swift in Sources */,
 				A1MB00000000000000000028 /* CatalogView.swift in Sources */,
+				A1MB0000000000000000002C /* CatalogGenreEditor.swift in Sources */,
 				A1MB0000000000000000002A /* MetadataDiffDialog.swift in Sources */,
 				A1C0000000000000000000E6 /* LoudnessAnalyzer.swift in Sources */,
 				A1C0000000000000000000E8 /* LoudnessBackfill.swift in Sources */,

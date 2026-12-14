@@ -4,6 +4,9 @@ import SwiftUI
 struct CatalogView: View {
     @EnvironmentObject private var store: AppSession
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var editingGenres = false
+    @State private var genreRowWidth: CGFloat = 0
+    @State private var genreContentWidth: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -25,6 +28,16 @@ struct CatalogView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .sheet(isPresented: $editingGenres) {
+            CatalogGenreEditor(
+                visibleNames: library.catalogGenres.map(\.name),
+                onCancel: { editingGenres = false },
+                onCommit: { names in
+                    library.applyCatalogGenres(names)
+                    editingGenres = false
+                }
+            )
+        }
     }
 
     private var pageIsLoading: Bool {
@@ -41,7 +54,7 @@ struct CatalogView: View {
     }
 
     private var pendingHomeShelves: [String] {
-        CatalogGenres.homeNames.filter { name in
+        library.homeGenreNames.filter { name in
             (library.catalogShelves[name] ?? []).isEmpty && library.isCatalogLoading(name)
         }
     }
@@ -57,7 +70,7 @@ struct CatalogView: View {
             featureSkeleton(phase: phase)
         }
         let skeletons = Set(pendingHomeShelves.prefix(2))
-        ForEach(CatalogGenres.homeNames, id: \.self) { name in
+        ForEach(library.homeGenreNames, id: \.self) { name in
             if let albums = library.catalogShelves[name], !albums.isEmpty {
                 shelf(name, albums: albums)
             } else if skeletons.contains(name) {
@@ -68,41 +81,119 @@ struct CatalogView: View {
 
     private var library: LibraryStore { store.library }
 
+    /// The edit control sits after the last chip until that row no longer fits, then it stays at the trailing edge.
+    private var genreEditIsPinned: Bool {
+        genreRowWidth > 0 && genreContentWidth > genreRowWidth + 1
+    }
+
     private var genreRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 8) {
+            if genreEditIsPinned {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    genreChips
+                        .padding(.bottom, 4)
+                }
+                genreEditButton
+                    .padding(.bottom, 4)
+            } else {
+                genreChips
+                    .padding(.bottom, 4)
+                genreEditButton
+                    .padding(.bottom, 4)
+                Spacer(minLength: 0)
+            }
+        }
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: GenreRowWidthKey.self, value: proxy.size.width)
+            }
+        }
+        .background {
             HStack(spacing: 8) {
-                ForEach(CatalogGenres.chips, id: \.name) { genre in
-                    Button {
-                        library.selectCatalogGenre(genre.name)
-                    } label: {
-                        Text(genre.name)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(library.catalogGenre == genre.name ? Color.white : LyriaTheme.text2)
-                            .padding(.horizontal, 14)
-                            .frame(height: 30)
-                            .background {
-                                if library.catalogGenre == genre.name {
-                                    Capsule(style: .continuous)
-                                        .fill(LyriaTheme.selectedPillGradient)
-                                        .shadow(color: LyriaTheme.primaryDeep.opacity(0.28), radius: 8, y: 4)
-                                } else {
-                                    Capsule(style: .continuous)
-                                        .fill(Color.white.opacity(0.04))
-                                }
-                            }
-                            .overlay {
-                                if library.catalogGenre != genre.name {
-                                    Capsule(style: .continuous)
-                                        .strokeBorder(LyriaTheme.border, lineWidth: 1)
-                                }
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .contentShape(Capsule())
+                genreChips
+                genreEditButton
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .hidden()
+            .allowsHitTesting(false)
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: GenreContentWidthKey.self, value: proxy.size.width)
                 }
             }
-            .padding(.bottom, 4)
         }
+        .onPreferenceChange(GenreRowWidthKey.self) { genreRowWidth = $0 }
+        .onPreferenceChange(GenreContentWidthKey.self) { genreContentWidth = $0 }
+    }
+
+    private var genreChips: some View {
+        HStack(spacing: 8) {
+            ForEach(library.catalogGenres, id: \.name) { genre in
+                genreChip(genre)
+            }
+        }
+    }
+
+    private var genreEditButton: some View {
+        Button {
+            editingGenres = true
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 11, weight: .bold))
+                Text("编辑")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(LyriaTheme.primary)
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            .background {
+                Capsule(style: .continuous)
+                    .fill(LyriaTheme.primary.opacity(0.16))
+            }
+            .overlay {
+                Capsule(style: .continuous)
+                    .strokeBorder(LyriaTheme.primary.opacity(0.55), lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
+        .contentShape(Capsule())
+        .accessibilityLabel("编辑分类")
+    }
+
+    private func genreChip(_ genre: CatalogGenre) -> some View {
+        let selected = library.catalogGenre == genre.name
+        return genreChipButton(title: genre.name, selected: selected) {
+            library.selectCatalogGenre(genre.name)
+        }
+    }
+
+    private func genreChipButton(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(selected ? Color.white : LyriaTheme.text2)
+                .padding(.horizontal, 14)
+                .frame(height: 30)
+                .background {
+                    if selected {
+                        Capsule(style: .continuous)
+                            .fill(LyriaTheme.selectedPillGradient)
+                            .shadow(color: LyriaTheme.primaryDeep.opacity(0.28), radius: 8, y: 4)
+                    } else {
+                        Capsule(style: .continuous)
+                            .fill(Color.white.opacity(0.04))
+                    }
+                }
+                .overlay {
+                    if !selected {
+                        Capsule(style: .continuous)
+                            .strokeBorder(LyriaTheme.border, lineWidth: 1)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .contentShape(Capsule())
     }
 
     private var feature: some View {
@@ -640,4 +731,20 @@ private func shimmerStops(_ phase: CGFloat) -> [Gradient.Stop] {
         stops[index] = .init(color: stops[index].color, location: stops[index - 1].location)
     }
     return stops
+}
+
+private struct GenreRowWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
+    }
+}
+
+private struct GenreContentWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
+    }
 }

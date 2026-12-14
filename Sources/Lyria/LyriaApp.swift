@@ -128,6 +128,21 @@ enum PlaybackSessionStore {
     }
 }
 
+enum CatalogGenrePreferenceStore {
+    private static let key = "lyria.catalogGenres"
+
+    /// `nil` means the chip row has never been edited.
+    static func load() -> [String]? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode([String].self, from: data)
+    }
+
+    static func save(_ names: [String]) {
+        guard let data = try? JSONEncoder().encode(names) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+}
+
 enum UISessionStore {
     private static let key = "lyria.uiSession"
 

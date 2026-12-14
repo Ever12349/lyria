@@ -19,6 +19,8 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var activityKind: LibraryActivityKind = .scan
     @Published private(set) var metadataMarks: [String: [MetadataDifference]] = [:]
     @Published private(set) var catalogGenre = CatalogGenres.all
+    /// Chip row, with 「全部」 first. Loaded from preferences before the first homepage fetch.
+    @Published private(set) var catalogGenres = CatalogGenreSelection.row(stored: CatalogGenrePreferenceStore.load())
     @Published private(set) var catalogPopular: [CatalogRelease] = []
     @Published private(set) var catalogShelves: [String: [CatalogRelease]] = [:]
     @Published private(set) var catalogKnown: [String: CatalogRelease] = [:]
@@ -510,6 +512,18 @@ extension LibraryStore {
         Task { await self.readCachedCatalog() }
     }
 
+    /// Homepage shelves still visible on the chip row, in the prepared homepage order.
+    var homeGenreNames: [String] {
+        CatalogGenreSelection.homeNames(among: catalogGenres.map(\.name))
+    }
+
+    /// Saves the chip order. Does not change the genre page already on screen.
+    func applyCatalogGenres(_ names: [String]) {
+        let visible = CatalogGenreSelection.visibleNames(stored: names)
+        CatalogGenrePreferenceStore.save(visible)
+        catalogGenres = CatalogGenreSelection.row(stored: visible)
+    }
+
     func selectCatalogGenre(_ name: String) {
         catalogGenre = name
         guard name != CatalogGenres.all else { return }
@@ -584,7 +598,7 @@ extension LibraryStore {
     func refreshCatalog(force: Bool) async {
         await readCachedCatalog()
         await refreshPopular(force: force)
-        for name in CatalogGenres.homeNames {
+        for name in homeGenreNames {
             await refreshGenre(name, force: force)
         }
     }
@@ -594,7 +608,7 @@ extension LibraryStore {
             catalogPopular = cached.releases
             remember(cached.releases)
         }
-        for genre in CatalogGenres.chips.map(\.name) where genre != CatalogGenres.all {
+        for genre in catalogGenres.map(\.name) where genre != CatalogGenres.all {
             if let cached = try? await database.catalogShelf(shelfKey(genre)) {
                 catalogShelves[genre] = cached.releases
                 remember(cached.releases)
@@ -604,7 +618,7 @@ extension LibraryStore {
 
     private func noteCatalogHomeLoading() {
         catalogLoading.formUnion([Self.popularKey])
-        catalogLoading.formUnion(CatalogGenres.homeNames)
+        catalogLoading.formUnion(homeGenreNames)
     }
 
     private func refreshPopular(force: Bool) async {

@@ -160,11 +160,33 @@ final class MetadataFillTests: XCTestCase {
     }
 
     func testHomepageGenresAndRequestPace() {
-        XCTAssertEqual(CatalogGenres.chips.count, 16)
-        XCTAssertEqual(CatalogGenres.chips.first?.name, "全部")
+        let names = CatalogGenres.catalog.map(\.name)
+        XCTAssertEqual(names.first, "全部")
+        let original = ["流行", "华语流行", "粤语流行", "摇滚", "电子", "嘻哈", "爵士", "古典", "民谣", "金属", "R&B", "灵魂", "布鲁斯", "乡村", "朋克"]
+        var index = 0
+        for name in names where original.contains(name) {
+            XCTAssertEqual(name, original[index])
+            index += 1
+        }
+        XCTAssertEqual(index, original.count)
         XCTAssertEqual(CatalogGenres.homeNames, ["流行", "华语流行", "摇滚", "电子", "嘻哈", "爵士"])
         XCTAssertEqual(CatalogGenres.releaseQuery(for: "嘻哈"), "tag:\"hip hop\" AND status:official")
+        XCTAssertEqual(CatalogGenres.releaseQuery(for: "韩语流行"), "tag:\"k-pop\" AND status:official")
         XCTAssertNil(CatalogGenres.releaseQuery(for: "全部"))
+        XCTAssertEqual(CatalogGenres.chipName(forTag: "k-pop"), "韩语流行")
+        XCTAssertEqual(CatalogGenreSelection.row(stored: nil).map(\.name), names)
+        XCTAssertEqual(CatalogGenreSelection.row(stored: []).map(\.name), ["全部"])
+        XCTAssertEqual(
+            CatalogGenreSelection.row(stored: ["不存在", "爵士", "爵士", "流行", "全部"]).map(\.name),
+            ["全部", "爵士", "流行"]
+        )
+        XCTAssertEqual(
+            CatalogGenreSelection.homeNames(among: ["爵士", "摇滚", "金属"]),
+            ["摇滚", "爵士"]
+        )
+        let hidden = CatalogGenreSelection.editorRows(visibleNames: ["流行"])
+        let shownAgain = CatalogGenreSelection.settingShown(true, name: "爵士", in: hidden)
+        XCTAssertEqual(shownAgain.filter(\.shown).map(\.name), ["流行", "爵士"])
         XCTAssertTrue(MusicBrainzRequest.userAgent.contains("Lyria"))
         XCTAssertTrue(MusicBrainzRequest.userAgent.contains("github.com/Ever12349/lyria"))
         XCTAssertGreaterThanOrEqual(MusicBrainzRequest.minimumInterval, 1)
