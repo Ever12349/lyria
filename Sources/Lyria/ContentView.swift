@@ -37,7 +37,6 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .environmentObject(store)
         .background(windowBackground)
         .preferredColorScheme(.dark)
         .background(
@@ -78,6 +77,7 @@ struct ContentView: View {
         .overlay {
             MetadataDiffDialog()
         }
+        .environmentObject(store)
     }
 
     private var removalPresented: Binding<Bool> {

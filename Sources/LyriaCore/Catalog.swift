@@ -96,6 +96,76 @@ public enum CatalogSearch {
     }
 }
 
+public enum CatalogShelf {
+    /// An empty shelf is a failed fetch, not a chart worth keeping for the TTL.
+    public static func isFresh(count: Int, updatedAt: Int64, now: Int64, ttl: Int64) -> Bool {
+        count > 0 && now >= updatedAt && now - updatedAt <= ttl
+    }
+}
+
+/// The fields a MetaBrainz browser check asks the client to solve.
+public struct GatewayChallenge: Equatable, Sendable {
+    public var token: String
+    public var issuedAt: String
+    public var difficulty: Int
+
+    public init(token: String, issuedAt: String, difficulty: Int) {
+        self.token = token
+        self.issuedAt = issuedAt
+        self.difficulty = difficulty
+    }
+}
+
+/// MetaBrainz sometimes answers HTTP 200 with an HTML proof-of-work page.
+public enum GatewayPage {
+    public static func isBrowserCheck(_ data: Data) -> Bool {
+        guard let text = String(data: data.prefix(1600), encoding: .utf8) else { return false }
+        guard text.contains("<!DOCTYPE html") || text.contains("<html") else { return false }
+        return text.contains("__meb_verify") || text.contains("Verifying your browser")
+    }
+
+    /// `const c="…",t="…",d=5` from the check page. Nil when the body is not that page.
+    public static func challenge(in data: Data) -> GatewayChallenge? {
+        guard let text = String(data: data, encoding: .utf8),
+              let expression = try? NSRegularExpression(
+                pattern: #"const c="([0-9a-fA-F]+)",t="(\d+)",d=(\d+)"#
+              )
+        else { return nil }
+        let range = NSRange(text.startIndex..., in: text)
+        guard let match = expression.firstMatch(in: text, range: range),
+              let tokenRange = Range(match.range(at: 1), in: text),
+              let timeRange = Range(match.range(at: 2), in: text),
+              let difficultyRange = Range(match.range(at: 3), in: text),
+              let difficulty = Int(text[difficultyRange]),
+              difficulty > 0
+        else { return nil }
+        return GatewayChallenge(
+            token: String(text[tokenRange]),
+            issuedAt: String(text[timeRange]),
+            difficulty: difficulty
+        )
+    }
+
+    /// The page accepts a digest whose leading hex digits are `difficulty` zeros.
+    public static func digestMeetsDifficulty<S: Sequence>(_ digest: S, difficulty: Int) -> Bool where S.Element == UInt8 {
+        guard difficulty > 0 else { return true }
+        var remaining = difficulty
+        var sawByte = false
+        for byte in digest {
+            sawByte = true
+            if remaining >= 2 {
+                if byte != 0 { return false }
+                remaining -= 2
+            } else if remaining == 1 {
+                return byte < 16
+            } else {
+                return true
+            }
+        }
+        return sawByte && remaining == 0
+    }
+}
+
 public enum MusicBrainzRequest {
     public static let userAgent = "Lyria/1.0 (https://github.com/Ever12349/lyria)"
     /// MusicBrainz asks for about one request a second.

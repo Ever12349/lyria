@@ -22,6 +22,8 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var catalogPopular: [CatalogRelease] = []
     @Published private(set) var catalogShelves: [String: [CatalogRelease]] = [:]
     @Published private(set) var catalogKnown: [String: CatalogRelease] = [:]
+    /// Shelves still being fetched. Keys are `catalogPopularLoadingID` and genre names.
+    @Published private(set) var catalogLoading: Set<String> = []
 
     var progressTitle: String {
         switch activityKind {
@@ -54,6 +56,7 @@ final class LibraryStore: ObservableObject {
     func open() async {
         guard !didOpen else { return }
         didOpen = true
+        noteCatalogHomeLoading()
         do {
             let url = try SupportPaths.databaseURL()
             try await database.open(path: url.path)
@@ -78,6 +81,7 @@ final class LibraryStore: ObservableObject {
                 rootPath = path
             }
         } catch {
+            catalogLoading.removeAll()
             onToast?(AgentCopy.databaseFailed)
             onLibraryFailed?()
         }
@@ -499,7 +503,8 @@ extension LibraryStore {
 
 extension LibraryStore {
     private static let shelfTTL: Int64 = 86_400
-    private static let popularKey = "popular"
+    static let catalogPopularLoadingID = "popular"
+    private static let popularKey = catalogPopularLoadingID
 
     func loadCachedCatalog() {
         Task { await self.readCachedCatalog() }
@@ -508,7 +513,14 @@ extension LibraryStore {
     func selectCatalogGenre(_ name: String) {
         catalogGenre = name
         guard name != CatalogGenres.all else { return }
+        if (catalogShelves[name] ?? []).isEmpty {
+            catalogLoading.insert(name)
+        }
         Task { await self.refreshGenre(name, force: false) }
+    }
+
+    func isCatalogLoading(_ name: String) -> Bool {
+        catalogLoading.contains(name)
     }
 
     func catalogRelease(id: String) -> CatalogRelease? {
@@ -590,38 +602,58 @@ extension LibraryStore {
         }
     }
 
+    private func noteCatalogHomeLoading() {
+        catalogLoading.formUnion([Self.popularKey])
+        catalogLoading.formUnion(CatalogGenres.homeNames)
+    }
+
     private func refreshPopular(force: Bool) async {
-        if !force, let cached = try? await database.catalogShelf(Self.popularKey), !Self.isStale(cached.updatedAt) {
+        if !force, let cached = try? await database.catalogShelf(Self.popularKey),
+           Self.isFresh(count: cached.releases.count, updatedAt: cached.updatedAt) {
+            catalogLoading.remove(Self.popularKey)
             return
         }
+        catalogLoading.insert(Self.popularKey)
+        defer { catalogLoading.remove(Self.popularKey) }
         do {
             let releases = try await musicBrainz.popularReleases()
+            guard !releases.isEmpty else { return }
             try await database.saveCatalogShelf(key: Self.popularKey, releases: releases)
             catalogPopular = releases
             remember(releases)
+            catalogLoading.remove(Self.popularKey)
             await enrich(releases)
             await fetchCovers(releases)
         } catch {}
     }
 
     private func refreshGenre(_ name: String, force: Bool) async {
-        guard CatalogGenres.releaseQuery(for: name) != nil else { return }
-        if !force, let cached = try? await database.catalogShelf(shelfKey(name)), !Self.isStale(cached.updatedAt) {
+        guard CatalogGenres.releaseQuery(for: name) != nil else {
+            catalogLoading.remove(name)
+            return
+        }
+        if !force, let cached = try? await database.catalogShelf(shelfKey(name)),
+           Self.isFresh(count: cached.releases.count, updatedAt: cached.updatedAt) {
             if catalogShelves[name] == nil {
                 catalogShelves[name] = cached.releases
                 remember(cached.releases)
             }
+            catalogLoading.remove(name)
             return
         }
+        catalogLoading.insert(name)
+        defer { catalogLoading.remove(name) }
         do {
             let releases = try await musicBrainz.releases(forGenre: name).map { release in
                 var copy = release
                 if copy.genre.isEmpty { copy.genre = name }
                 return copy
             }
+            guard !releases.isEmpty else { return }
             try await database.saveCatalogShelf(key: shelfKey(name), releases: releases)
             catalogShelves[name] = releases
             remember(releases)
+            catalogLoading.remove(name)
             await fetchCovers(releases)
         } catch {}
     }
@@ -768,8 +800,13 @@ extension LibraryStore {
         "genre:\(name)"
     }
 
-    private static func isStale(_ updatedAt: Int64) -> Bool {
-        Int64(Date().timeIntervalSince1970) - updatedAt > shelfTTL
+    private static func isFresh(count: Int, updatedAt: Int64) -> Bool {
+        CatalogShelf.isFresh(
+            count: count,
+            updatedAt: updatedAt,
+            now: Int64(Date().timeIntervalSince1970),
+            ttl: shelfTTL
+        )
     }
 }
 

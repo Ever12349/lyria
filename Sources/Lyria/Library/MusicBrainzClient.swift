@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import LyriaCore
 
@@ -8,6 +9,8 @@ actor MusicBrainzClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 20
         configuration.timeoutIntervalForResource = 30
+        configuration.httpCookieAcceptPolicy = .always
+        configuration.httpShouldSetCookies = true
         return URLSession(configuration: configuration)
     }()
 
@@ -69,6 +72,57 @@ actor MusicBrainzClient {
                 try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             }
         }
+        let data = try await send(url, accept: accept, allowNotFound: allowNotFound)
+        guard let challenge = GatewayPage.challenge(in: data) else {
+            if GatewayPage.isBrowserCheck(data) { throw URLError(.badServerResponse) }
+            return data
+        }
+        try await submit(challenge, returningTo: url)
+        let cleared = try await send(url, accept: accept, allowNotFound: allowNotFound)
+        if GatewayPage.isBrowserCheck(cleared) { throw URLError(.badServerResponse) }
+        return cleared
+    }
+
+    /// Solve the page's SHA-256 puzzle and post it. The session keeps the clearance cookie.
+    private func submit(_ challenge: GatewayChallenge, returningTo url: URL) async throws {
+        let nonce = await Task.detached(priority: .userInitiated) {
+            GatewayProof.nonce(token: challenge.token, difficulty: challenge.difficulty)
+        }.value
+        guard let nonce else { throw URLError(.cannotParseResponse) }
+        guard var verify = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            throw URLError(.badURL)
+        }
+        verify.path = "/__meb_verify"
+        verify.query = nil
+        guard let verifyURL = verify.url else { throw URLError(.badURL) }
+        var fields = URLComponents()
+        let returnPath = url.path + (url.query.map { "?\($0)" } ?? "")
+        fields.queryItems = [
+            URLQueryItem(name: "c", value: challenge.token),
+            URLQueryItem(name: "t", value: challenge.issuedAt),
+            URLQueryItem(name: "n", value: String(nonce)),
+            URLQueryItem(name: "r", value: returnPath),
+            URLQueryItem(name: "d", value: String(challenge.difficulty)),
+        ]
+        guard let body = fields.percentEncodedQuery?.data(using: .utf8) else {
+            throw URLError(.badURL)
+        }
+        var request = URLRequest(url: verifyURL)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        request.setValue(MusicBrainzRequest.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue(url.absoluteString, forHTTPHeaderField: "Referer")
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<400).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        if GatewayPage.isBrowserCheck(data), GatewayPage.challenge(in: data) != nil {
+            throw URLError(.badServerResponse)
+        }
+    }
+
+    private func send(_ url: URL, accept: String, allowNotFound: Bool) async throws -> Data {
         var request = URLRequest(url: url)
         request.setValue(MusicBrainzRequest.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(accept, forHTTPHeaderField: "Accept")
@@ -88,5 +142,22 @@ actor MusicBrainzClient {
 
     private static func escape(_ text: String) -> String {
         text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    }
+}
+
+enum GatewayProof {
+    /// Nonce `n` such that SHA-256(`token` + decimal `n`) has `difficulty` leading zero hex digits.
+    static func nonce(token: String, difficulty: Int) -> Int? {
+        guard difficulty > 0, difficulty <= 8 else { return nil }
+        let limit = 8_000_000
+        var n = 0
+        while n < limit {
+            let digest = SHA256.hash(data: Data((token + String(n)).utf8))
+            if GatewayPage.digestMeetsDifficulty(digest, difficulty: difficulty) {
+                return n
+            }
+            n += 1
+        }
+        return nil
     }
 }

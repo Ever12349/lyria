@@ -194,6 +194,29 @@ final class MetadataFillTests: XCTestCase {
         let releases = MusicBrainzParse.popularReleases(popular)
         XCTAssertEqual(releases.map(\.id), ["rel-9"])
         XCTAssertEqual(releases[0].title, "Hot")
+
+        let challenge = """
+        <!DOCTYPE html><title>Verifying your browser</title>
+        <script>f.action="/__meb_verify"</script>
+        """.data(using: .utf8)!
+        XCTAssertTrue(GatewayPage.isBrowserCheck(challenge))
+        XCTAssertNil(GatewayPage.challenge(in: challenge))
+        let issued = """
+        <!DOCTYPE html><title>Verifying your browser</title>
+        <script>(async()=>{const c="abc123",t="1797001106",d=5,g="0".repeat(d);
+        f.action="/__meb_verify"})</script>
+        """.data(using: .utf8)!
+        XCTAssertEqual(
+            GatewayPage.challenge(in: issued),
+            GatewayChallenge(token: "abc123", issuedAt: "1797001106", difficulty: 5)
+        )
+        XCTAssertTrue(GatewayPage.digestMeetsDifficulty([0x00, 0x00, 0x0F], difficulty: 5))
+        XCTAssertFalse(GatewayPage.digestMeetsDifficulty([0x00, 0x00, 0x10], difficulty: 5))
+        XCTAssertTrue(MusicBrainzParse.popularReleases(challenge).isEmpty)
+        XCTAssertFalse(GatewayPage.isBrowserCheck(popular))
+        XCTAssertFalse(CatalogShelf.isFresh(count: 0, updatedAt: 100, now: 100, ttl: 86_400))
+        XCTAssertTrue(CatalogShelf.isFresh(count: 5, updatedAt: 100, now: 200, ttl: 86_400))
+        XCTAssertFalse(CatalogShelf.isFresh(count: 5, updatedAt: 100, now: 86_600, ttl: 86_400))
     }
 
     private func view(

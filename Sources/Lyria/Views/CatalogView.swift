@@ -3,27 +3,66 @@ import SwiftUI
 
 struct CatalogView: View {
     @EnvironmentObject private var store: AppSession
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                genreRow
-                if library.catalogGenre == CatalogGenres.all {
-                    if !library.catalogPopular.isEmpty {
-                        feature
-                    }
-                    ForEach(CatalogGenres.homeNames, id: \.self) { name in
-                        if let albums = library.catalogShelves[name], !albums.isEmpty {
-                            shelf(name, albums: albums)
+        VStack(alignment: .leading, spacing: 0) {
+            genreRow
+                .padding(.top, 2)
+                .lyriaChromeContentPadding()
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !pageIsLoading || reduceMotion)) { context in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if library.catalogGenre == CatalogGenres.all {
+                            home(phase: pageIsLoading && !reduceMotion ? shimmerPhase(context.date) : 0.22)
+                        } else {
+                            genreBody(phase: pageIsLoading && !reduceMotion ? shimmerPhase(context.date) : 0.22)
                         }
                     }
-                } else {
-                    genreBody
+                    .padding(.top, 12)
+                    .padding(.bottom, 16)
                 }
             }
-            .padding(.top, 2)
-            .padding(.bottom, 16)
-            .lyriaChromeContentPadding()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var pageIsLoading: Bool {
+        if library.catalogGenre == CatalogGenres.all {
+            return homeIsLoading
+        }
+        let name = library.catalogGenre
+        return (library.catalogShelves[name] ?? []).isEmpty && library.isCatalogLoading(name)
+    }
+
+    private var homeIsLoading: Bool {
+        (library.catalogPopular.isEmpty && library.isCatalogLoading(LibraryStore.catalogPopularLoadingID))
+            || !pendingHomeShelves.isEmpty
+    }
+
+    private var pendingHomeShelves: [String] {
+        CatalogGenres.homeNames.filter { name in
+            (library.catalogShelves[name] ?? []).isEmpty && library.isCatalogLoading(name)
+        }
+    }
+
+    @ViewBuilder
+    private func home(phase: CGFloat) -> some View {
+        if homeIsLoading {
+            CatalogLoadingStatus(title: "正在加载曲库", phase: reduceMotion ? 0.22 : phase)
+        }
+        if !library.catalogPopular.isEmpty {
+            feature
+        } else if library.isCatalogLoading(LibraryStore.catalogPopularLoadingID) {
+            featureSkeleton(phase: phase)
+        }
+        let skeletons = Set(pendingHomeShelves.prefix(2))
+        ForEach(CatalogGenres.homeNames, id: \.self) { name in
+            if let albums = library.catalogShelves[name], !albums.isEmpty {
+                shelf(name, albums: albums)
+            } else if skeletons.contains(name) {
+                shelfSkeleton(phase: phase)
+            }
         }
     }
 
@@ -59,6 +98,7 @@ struct CatalogView: View {
                             }
                     }
                     .buttonStyle(.plain)
+                    .contentShape(Capsule())
                 }
             }
             .padding(.bottom, 4)
@@ -169,28 +209,100 @@ struct CatalogView: View {
     }
 
     @ViewBuilder
-    private var genreBody: some View {
+    private func genreBody(phase: CGFloat) -> some View {
         let name = library.catalogGenre
-        if let albums = library.catalogShelves[name] {
-            if albums.isEmpty {
-                Text("这个分类暂时没有专辑")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(LyriaTheme.foreground)
-                    .frame(maxWidth: .infinity, minHeight: 180)
-            } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    sectionHead(name, count: albums.count)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 168, maximum: 168), spacing: 16)], spacing: 16) {
-                        ForEach(albums) { album in
-                            CatalogAlbumCard(album: album)
-                        }
+        if let albums = library.catalogShelves[name], !albums.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHead(name, count: albums.count)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 168, maximum: 168), spacing: 16)], spacing: 16) {
+                    ForEach(albums) { album in
+                        CatalogAlbumCard(album: album)
+                    }
+                }
+            }
+        } else if library.isCatalogLoading(name) {
+            VStack(alignment: .leading, spacing: 14) {
+                CatalogLoadingStatus(title: "正在加载这个分类", phase: reduceMotion ? 0.22 : phase)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 168, maximum: 168), spacing: 16)], spacing: 16) {
+                    ForEach(0..<8, id: \.self) { index in
+                        CatalogCardSkeleton(phase: phase, seed: index)
                     }
                 }
             }
         } else {
-            ProgressView()
+            Text("这个分类暂时没有专辑")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(LyriaTheme.foreground)
                 .frame(maxWidth: .infinity, minHeight: 180)
         }
+    }
+
+    private func featureSkeleton(phase: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            CatalogShimmer(phase: phase, radius: 20, drawsBorder: true)
+                .frame(maxWidth: .infinity, minHeight: 196)
+            VStack(alignment: .leading, spacing: 8) {
+                CatalogShimmer(phase: phase, radius: 6)
+                    .frame(width: 72, height: 14)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 4)
+                ForEach(0..<4, id: \.self) { index in
+                    HStack(spacing: 10) {
+                        CatalogShimmer(phase: phase, radius: 4)
+                            .frame(width: 14, height: 14)
+                        CatalogShimmer(phase: phase, radius: 9)
+                            .frame(width: 40, height: 40)
+                        VStack(alignment: .leading, spacing: 6) {
+                            CatalogShimmer(phase: phase, radius: 4)
+                                .frame(width: index.isMultiple(of: 2) ? 132 : 108, height: 12)
+                            CatalogShimmer(phase: phase, radius: 4)
+                                .frame(width: 72, height: 10)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                }
+            }
+            .padding(.top, 14)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 8)
+            .frame(minWidth: 260, maxWidth: 360)
+            .background(LyriaTheme.panel.opacity(0.72))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(LyriaTheme.border, lineWidth: 1)
+            )
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func shelfSkeleton(phase: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                CatalogShimmer(phase: phase, radius: 5)
+                    .frame(width: 88, height: 16)
+                Spacer(minLength: 8)
+                CatalogShimmer(phase: phase, radius: 4)
+                    .frame(width: 56, height: 12)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    ForEach(0..<5, id: \.self) { index in
+                        CatalogCardSkeleton(phase: phase, seed: index)
+                            .frame(width: 168)
+                    }
+                }
+                .padding(.bottom, 4)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func shimmerPhase(_ date: Date) -> CGFloat {
+        let cycle = 1.6
+        return CGFloat(date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle) / cycle)
     }
 
     private func shelf(_ name: String, albums: [CatalogRelease]) -> some View {
@@ -323,8 +435,7 @@ struct CatalogAlbumDetailView: View {
                     }
                     related(to: album)
                 } else {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, minHeight: 220)
+                    CatalogDetailLoading()
                 }
             }
             .lyriaChromeContentPadding()
@@ -370,4 +481,163 @@ struct CatalogAlbumDetailView: View {
             .padding(.top, 6)
         }
     }
+}
+
+private struct CatalogLoadingStatus: View {
+    var title: String
+    var phase: CGFloat
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .stroke(LyriaTheme.primary.opacity(0.18), lineWidth: 2)
+                Circle()
+                    .trim(from: 0.08, to: 0.4)
+                    .stroke(LyriaTheme.primary, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(phase * 360))
+            }
+            .frame(width: 16, height: 16)
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(LyriaTheme.text2)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(title)
+    }
+}
+
+private struct CatalogShimmer: View {
+    var phase: CGFloat
+    var radius: CGFloat
+    var drawsBorder = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(Color.white.opacity(0.05))
+            .overlay { sweep }
+            .overlay {
+                if drawsBorder {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(LyriaTheme.border, lineWidth: 1)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+
+    private var sweep: some View {
+        LinearGradient(
+            stops: shimmerStops(phase),
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        .allowsHitTesting(false)
+    }
+}
+
+private struct CatalogCardSkeleton: View {
+    var phase: CGFloat
+    var seed: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CatalogShimmer(phase: phase, radius: 0)
+                .aspectRatio(1, contentMode: .fit)
+            VStack(alignment: .leading, spacing: 6) {
+                CatalogShimmer(phase: phase, radius: 4)
+                    .frame(width: seed.isMultiple(of: 2) ? 112 : 92, height: 12)
+                CatalogShimmer(phase: phase, radius: 4)
+                    .frame(width: 64, height: 10)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+        }
+        .background(Color.white.opacity(0.03))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(LyriaTheme.border, lineWidth: 1)
+        )
+        .accessibilityHidden(true)
+    }
+}
+
+private struct CatalogDetailLoading: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            if reduceMotion {
+                detail(phase: 0.22)
+            } else {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                    detail(phase: shimmerPhase(context.date))
+                }
+            }
+        }
+    }
+
+    private func detail(phase: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            CatalogLoadingStatus(title: "正在读取专辑", phase: reduceMotion ? 0.22 : phase)
+            HStack(alignment: .bottom, spacing: 20) {
+                CatalogShimmer(phase: phase, radius: 16)
+                    .frame(width: 160, height: 160)
+                VStack(alignment: .leading, spacing: 10) {
+                    CatalogShimmer(phase: phase, radius: 4)
+                        .frame(width: 72, height: 12)
+                    CatalogShimmer(phase: phase, radius: 6)
+                        .frame(width: 220, height: 28)
+                    CatalogShimmer(phase: phase, radius: 4)
+                        .frame(width: 140, height: 12)
+                }
+                Spacer(minLength: 0)
+            }
+            VStack(spacing: 0) {
+                ForEach(0..<6, id: \.self) { index in
+                    HStack(spacing: 8) {
+                        CatalogShimmer(phase: phase, radius: 3)
+                            .frame(width: 16, height: 10)
+                        CatalogShimmer(phase: phase, radius: 4)
+                            .frame(width: index.isMultiple(of: 2) ? 180 : 140, height: 12)
+                        Spacer(minLength: 8)
+                        CatalogShimmer(phase: phase, radius: 3)
+                            .frame(width: 36, height: 10)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 12)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 220, alignment: .topLeading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("正在读取专辑")
+    }
+
+    private func shimmerPhase(_ date: Date) -> CGFloat {
+        let cycle = 1.6
+        return CGFloat(date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle) / cycle)
+    }
+}
+
+/// Highlight travels left to right. Stops stay sorted so the gradient does not fold back.
+private func shimmerStops(_ phase: CGFloat) -> [Gradient.Stop] {
+    let lead = max(0, phase - 0.18)
+    let mid = min(1, phase)
+    let hot = min(1, phase + 0.06)
+    let tail = min(1, phase + 0.22)
+    var stops: [Gradient.Stop] = [
+        .init(color: .clear, location: 0),
+        .init(color: .clear, location: lead),
+        .init(color: Color.white.opacity(0.08), location: mid),
+        .init(color: LyriaTheme.primary.opacity(0.32), location: hot),
+        .init(color: .clear, location: tail),
+        .init(color: .clear, location: 1),
+    ]
+    for index in stops.indices.dropFirst() where stops[index].location < stops[index - 1].location {
+        stops[index] = .init(color: stops[index].color, location: stops[index - 1].location)
+    }
+    return stops
 }
