@@ -168,8 +168,18 @@ public struct SectionNavigation: Equatable, Sendable {
     }
 
     /// MusicBrainz release. Pushes on the current section and does not play.
+    /// Opening one that is already underneath pops back to it, so two albums cannot stack forever.
     public mutating func openCatalogAlbum(_ id: String, resumeQuery: String? = nil) {
-        push(.catalogAlbum(id), resumeQuery: resumeQuery)
+        let page = LibraryPage.catalogAlbum(id)
+        if !isSearching {
+            let stack = withoutRepeatedPages(stack(for: section))
+            if let index = stack.lastIndex(of: page) {
+                stacks[section] = Array(stack.prefix(index + 1))
+                return
+            }
+            stacks[section] = stack
+        }
+        push(page, resumeQuery: resumeQuery)
     }
 
     /// Sidebar shortcut. The playlist is its own root, so nothing sits under it.
@@ -279,7 +289,18 @@ public struct SectionNavigation: Equatable, Sendable {
                 if cleaned.last == kept { continue }
                 cleaned.append(kept)
             }
-            stacks[item] = anchored(cleaned, to: item)
+            stacks[item] = anchored(withoutRepeatedPages(cleaned), to: item)
+        }
+    }
+
+    /// Keeps the latest visit of each page. Earlier copies are what make two detail hosts fight.
+    private func withoutRepeatedPages(_ pages: [LibraryPage]) -> [LibraryPage] {
+        var lastIndex: [LibraryPage: Int] = [:]
+        for (index, page) in pages.enumerated() {
+            lastIndex[page] = index
+        }
+        return pages.enumerated().compactMap { index, page in
+            lastIndex[page] == index ? page : nil
         }
     }
 

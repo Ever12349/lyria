@@ -28,23 +28,34 @@ actor MusicBrainzClient {
     }
 
     func searchReleases(query: String) async throws -> [CatalogRelease] {
+        try await releaseSearch(query: query, limit: 12, offset: 0).releases
+    }
+
+    func releasePage(forGenre name: String, offset: Int, limit: Int = CatalogPaging.pageSize) async throws -> CatalogReleasePage {
+        guard let query = CatalogGenres.releaseQuery(for: name) else {
+            return CatalogReleasePage(releases: [], total: 0, offset: offset)
+        }
+        return try await releaseSearch(query: query, limit: limit, offset: offset)
+    }
+
+    private func releaseSearch(query: String, limit: Int, offset: Int) async throws -> CatalogReleasePage {
         let url = try Self.url(
             "https://musicbrainz.org/ws/2/release",
-            ["query": query, "fmt": "json", "limit": "12"]
+            [
+                "query": query,
+                "fmt": "json",
+                "limit": String(limit),
+                "offset": String(offset),
+            ]
         )
         let data = try await fetch(url, accept: "application/json", paced: true)
-        return MusicBrainzParse.releases(data)
+        return MusicBrainzParse.releasePage(data)
     }
 
-    func releases(forGenre name: String) async throws -> [CatalogRelease] {
-        guard let query = CatalogGenres.releaseQuery(for: name) else { return [] }
-        return try await searchReleases(query: query)
-    }
-
-    func popularReleases() async throws -> [CatalogRelease] {
+    func popularReleases(count: Int = CatalogDay.popularPool) async throws -> [CatalogRelease] {
         let url = try Self.url(
             "https://api.listenbrainz.org/1/stats/sitewide/releases",
-            ["count": "5", "range": "all_time"]
+            ["count": String(count), "range": "all_time"]
         )
         let data = try await fetch(url, accept: "application/json", paced: false)
         return MusicBrainzParse.popularReleases(data)

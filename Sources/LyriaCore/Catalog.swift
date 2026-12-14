@@ -115,8 +115,6 @@ public enum CatalogGenres {
         CatalogGenre(name: "实验", tag: "experimental"),
         CatalogGenre(name: "工业", tag: "industrial"),
     ]
-    /// Homepage sections, in homepage order. Other genres load only when selected.
-    public static let homeNames = ["流行", "华语流行", "摇滚", "电子", "嘻哈", "爵士"]
 
     public static func releaseQuery(for name: String) -> String? {
         guard let tag = catalog.first(where: { $0.name == name })?.tag, !tag.isEmpty else { return nil }
@@ -154,10 +152,9 @@ public enum CatalogGenreSelection {
         return ([CatalogGenres.all] + visibleNames(stored: stored)).compactMap { byName[$0] }
     }
 
-    /// Homepage shelves still in `homeNames` order, limited to genres the chip row shows.
+    /// Homepage shelves follow the chip row, skipping 「全部」, in the saved order.
     public static func homeNames(among visible: [String]) -> [String] {
-        let shown = Set(visible)
-        return CatalogGenres.homeNames.filter { shown.contains($0) }
+        visible.filter { $0 != CatalogGenres.all }
     }
 }
 
@@ -278,6 +275,113 @@ public enum GatewayPage {
             }
         }
         return sawByte && remaining == 0
+    }
+}
+
+public enum CatalogPaging {
+    /// Albums asked for on each genre page.
+    public static let pageSize = 24
+
+    /// The offset for the following page. A reported total clamps the last page.
+    public static func nextOffset(after offset: Int, total: Int) -> Int {
+        let next = offset + pageSize
+        guard total > 0 else { return next }
+        return min(next, total)
+    }
+
+    /// `total == nil` means the server has not reported a count yet, so another page is still allowed.
+    public static func hasMore(nextOffset: Int, total: Int?) -> Bool {
+        guard let total else { return true }
+        return total > nextOffset
+    }
+}
+
+public struct CatalogDaySlice: Equatable, Sendable {
+    public var offset: Int
+    public var count: Int
+    public var nextOffset: Int
+    public var wrapped: Bool
+
+    public init(offset: Int, count: Int, nextOffset: Int, wrapped: Bool) {
+        self.offset = offset
+        self.count = count
+        self.nextOffset = nextOffset
+        self.wrapped = wrapped
+    }
+}
+
+public enum CatalogDay {
+    /// ListenBrainz rows fetched before the daily chart keeps five of them.
+    public static let popularPool = 100
+    public static let popularCount = 5
+    /// MusicBrainz refuses a search once `offset + limit` passes this. The daily circle stays inside it.
+    public static let searchSpan = 500
+
+    /// How many search rows can actually be paged. A larger reported total is not reachable.
+    public static func span(forTotal total: Int) -> Int {
+        guard total > 0 else { return 0 }
+        return min(total, searchSpan)
+    }
+
+    public static func stamp(from date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// Stable for one local day and one genre. The next day starts somewhere else in the same result set.
+    public static func startOffset(name: String, day: String, total: Int) -> Int {
+        guard total > 1 else { return 0 }
+        return Int(mix(name + "\n" + day) % UInt64(total))
+    }
+
+    /// The next window on a circle that began at `startOffset`. `nil` means the circle is finished.
+    public static func slice(nextOffset: Int, startOffset: Int, total: Int, limit: Int, wrapped: Bool) -> CatalogDaySlice? {
+        guard total > 0, limit > 0, startOffset >= 0, startOffset < total else { return nil }
+        if wrapped {
+            guard nextOffset < startOffset else { return nil }
+            let count = min(limit, startOffset - nextOffset)
+            guard count > 0 else { return nil }
+            return CatalogDaySlice(offset: nextOffset, count: count, nextOffset: nextOffset + count, wrapped: true)
+        }
+        guard nextOffset < total else { return nil }
+        let count = min(limit, total - nextOffset)
+        guard count > 0 else { return nil }
+        let end = nextOffset + count
+        if end >= total {
+            return CatalogDaySlice(offset: nextOffset, count: count, nextOffset: 0, wrapped: true)
+        }
+        return CatalogDaySlice(offset: nextOffset, count: count, nextOffset: end, wrapped: false)
+    }
+
+    public static func hasMore(nextOffset: Int, startOffset: Int, total: Int?, wrapped: Bool) -> Bool {
+        guard let total else { return true }
+        guard total > 0 else { return false }
+        if wrapped { return nextOffset < startOffset }
+        return nextOffset < total
+    }
+
+    /// Distinct indexes, stable for `seed`. Order is the daily shuffle, not rank order.
+    public static func sampleIndexes(count: Int, take: Int, seed: String) -> [Int] {
+        guard count > 0, take > 0 else { return [] }
+        var indexes = Array(0..<count)
+        var state = mix(seed)
+        let n = min(take, count)
+        for index in 0..<n {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            let span = count - index
+            let swap = index + Int(state % UInt64(span))
+            indexes.swapAt(index, swap)
+        }
+        return Array(indexes.prefix(n))
+    }
+
+    private static func mix(_ text: String) -> UInt64 {
+        var hash: UInt64 = 14695981039346656037
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1099511628211
+        }
+        return hash
     }
 }
 

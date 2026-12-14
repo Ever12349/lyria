@@ -229,6 +229,75 @@ extension LibraryDatabase {
         return (releases, updated)
     }
 
+    private static func jsonInt(_ value: Any?) -> Int? {
+        if let number = value as? Int { return number }
+        if let number = value as? NSNumber { return Int(truncatingIfNeeded: number.int64Value) }
+        return nil
+    }
+
+    func catalogCount(_ key: String) throws -> Int? {
+        var json: String?
+        try connection.run(
+            "SELECT mbids_json FROM catalog_shelf WHERE shelf_key = ?",
+            [.text(key)]
+        ) { statement in
+            json = SQLiteConnection.text(statement, 0)
+        }
+        guard let json, let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        return Self.jsonInt(object["total"])
+    }
+
+    func saveCatalogCount(key: String, total: Int) throws {
+        let data = try JSONSerialization.data(withJSONObject: ["total": total])
+        let json = String(data: data, encoding: .utf8) ?? "{}"
+        try connection.run(
+            """
+            INSERT INTO catalog_shelf (shelf_key, mbids_json, updated_at) VALUES (?, ?, ?)
+            ON CONFLICT(shelf_key) DO UPDATE SET mbids_json = excluded.mbids_json, updated_at = excluded.updated_at
+            """,
+            [.text(key), .text(json), .int(Self.now)]
+        )
+    }
+
+    func catalogCursor(_ key: String) throws -> (nextOffset: Int, total: Int, startOffset: Int, wrapped: Bool, updatedAt: Int64)? {
+        var json: String?
+        var updated: Int64 = 0
+        try connection.run(
+            "SELECT mbids_json, updated_at FROM catalog_shelf WHERE shelf_key = ?",
+            [.text(key)]
+        ) { statement in
+            json = SQLiteConnection.text(statement, 0)
+            updated = sqlite3_column_int64(statement, 1)
+        }
+        guard let json, let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let nextOffset = Self.jsonInt(object["nextOffset"]),
+              let total = Self.jsonInt(object["total"]),
+              let startOffset = Self.jsonInt(object["startOffset"]),
+              let wrapped = Self.jsonInt(object["wrapped"])
+        else { return nil }
+        return (nextOffset, total, startOffset, wrapped != 0, updated)
+    }
+
+    func saveCatalogCursor(key: String, nextOffset: Int, total: Int, startOffset: Int, wrapped: Bool) throws {
+        let data = try JSONSerialization.data(withJSONObject: [
+            "nextOffset": nextOffset,
+            "total": total,
+            "startOffset": startOffset,
+            "wrapped": wrapped ? 1 : 0,
+        ])
+        let json = String(data: data, encoding: .utf8) ?? "{}"
+        try connection.run(
+            """
+            INSERT INTO catalog_shelf (shelf_key, mbids_json, updated_at) VALUES (?, ?, ?)
+            ON CONFLICT(shelf_key) DO UPDATE SET mbids_json = excluded.mbids_json, updated_at = excluded.updated_at
+            """,
+            [.text(key), .text(json), .int(Self.now)]
+        )
+    }
+
     func saveCatalogShelf(key: String, releases: [CatalogRelease]) throws {
         try connection.transaction {
             for release in releases {

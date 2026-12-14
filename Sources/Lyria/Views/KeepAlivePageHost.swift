@@ -212,7 +212,9 @@ final class KeepAlivePageContainer: NSView {
     }
 
     private func reorderAttachedHosts(desiredOrder: [String]) {
-        let attached = desiredOrder.compactMap { key -> NSHostingView<AnyView>? in
+        var seen = Set<String>()
+        let uniqueOrder = desiredOrder.filter { seen.insert($0).inserted }
+        let attached = uniqueOrder.compactMap { key -> NSHostingView<AnyView>? in
             guard let entry = entries.first(where: { $0.key == key }),
                   entry.host.superview === self
             else { return nil }

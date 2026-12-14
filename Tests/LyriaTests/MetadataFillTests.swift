@@ -169,7 +169,6 @@ final class MetadataFillTests: XCTestCase {
             index += 1
         }
         XCTAssertEqual(index, original.count)
-        XCTAssertEqual(CatalogGenres.homeNames, ["流行", "华语流行", "摇滚", "电子", "嘻哈", "爵士"])
         XCTAssertEqual(CatalogGenres.releaseQuery(for: "嘻哈"), "tag:\"hip hop\" AND status:official")
         XCTAssertEqual(CatalogGenres.releaseQuery(for: "韩语流行"), "tag:\"k-pop\" AND status:official")
         XCTAssertNil(CatalogGenres.releaseQuery(for: "全部"))
@@ -181,8 +180,8 @@ final class MetadataFillTests: XCTestCase {
             ["全部", "爵士", "流行"]
         )
         XCTAssertEqual(
-            CatalogGenreSelection.homeNames(among: ["爵士", "摇滚", "金属"]),
-            ["摇滚", "爵士"]
+            CatalogGenreSelection.homeNames(among: ["全部", "爵士", "摇滚", "金属"]),
+            ["爵士", "摇滚", "金属"]
         )
         let hidden = CatalogGenreSelection.editorRows(visibleNames: ["流行"])
         let shownAgain = CatalogGenreSelection.settingShown(true, name: "爵士", in: hidden)
@@ -239,6 +238,64 @@ final class MetadataFillTests: XCTestCase {
         XCTAssertFalse(CatalogShelf.isFresh(count: 0, updatedAt: 100, now: 100, ttl: 86_400))
         XCTAssertTrue(CatalogShelf.isFresh(count: 5, updatedAt: 100, now: 200, ttl: 86_400))
         XCTAssertFalse(CatalogShelf.isFresh(count: 5, updatedAt: 100, now: 86_600, ttl: 86_400))
+    }
+
+    func testGenrePagesAdvanceUntilTheReportedTotal() {
+        XCTAssertEqual(CatalogPaging.pageSize, 24)
+        XCTAssertEqual(CatalogPaging.nextOffset(after: 0, total: 137_683), 24)
+        XCTAssertEqual(CatalogPaging.nextOffset(after: 48, total: 60), 60)
+        XCTAssertTrue(CatalogPaging.hasMore(nextOffset: 24, total: 60))
+        XCTAssertFalse(CatalogPaging.hasMore(nextOffset: 60, total: 60))
+        XCTAssertTrue(CatalogPaging.hasMore(nextOffset: 12, total: nil))
+        XCTAssertEqual(CatalogGenres.releaseQuery(for: "摇滚"), "tag:\"rock\" AND status:official")
+
+        let json = """
+        {"count":60,"offset":24,"releases":[{"id":"abc","title":"One","date":"1999","artist-credit":[{"name":"Band","joinphrase":""}]}]}
+        """.data(using: .utf8)!
+        let page = MusicBrainzParse.releasePage(json)
+        XCTAssertEqual(page.total, 60)
+        XCTAssertEqual(page.offset, 24)
+        XCTAssertEqual(page.releases.map(\.id), ["abc"])
+        XCTAssertEqual(MusicBrainzParse.releases(json).map(\.id), ["abc"])
+    }
+
+    func testDailyCatalogOffsetStaysPutUntilTheNextDay() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        XCTAssertEqual(
+            CatalogDay.stamp(from: Date(timeIntervalSince1970: 1_700_000_000), calendar: calendar),
+            "2023-11-14"
+        )
+        let first = CatalogDay.startOffset(name: "摇滚", day: "2026-12-14", total: 137_683)
+        XCTAssertEqual(first, CatalogDay.startOffset(name: "摇滚", day: "2026-12-14", total: 137_683))
+        XCTAssertNotEqual(first, CatalogDay.startOffset(name: "摇滚", day: "2026-12-15", total: 137_683))
+        XCTAssertEqual(CatalogDay.startOffset(name: "摇滚", day: "2026-12-14", total: 1), 0)
+        XCTAssertEqual(CatalogDay.span(forTotal: 137_797), CatalogDay.searchSpan)
+        XCTAssertEqual(CatalogDay.span(forTotal: 80), 80)
+        let reachable = CatalogDay.startOffset(
+            name: "摇滚",
+            day: "2026-12-14",
+            total: CatalogDay.span(forTotal: 137_797)
+        )
+        XCTAssertLessThan(reachable, CatalogDay.searchSpan)
+        let tail = CatalogDay.slice(nextOffset: 490, startOffset: reachable, total: CatalogDay.searchSpan, limit: 24, wrapped: false)
+        XCTAssertEqual(tail?.offset, 490)
+        XCTAssertEqual(tail?.count, 10)
+        XCTAssertLessThanOrEqual((tail?.offset ?? 0) + (tail?.count ?? 0), CatalogDay.searchSpan)
+
+        let opening = CatalogDay.slice(nextOffset: 90, startOffset: 90, total: 100, limit: 24, wrapped: false)
+        XCTAssertEqual(opening, CatalogDaySlice(offset: 90, count: 10, nextOffset: 0, wrapped: true))
+        let wrapped = CatalogDay.slice(nextOffset: 0, startOffset: 90, total: 100, limit: 14, wrapped: true)
+        XCTAssertEqual(wrapped, CatalogDaySlice(offset: 0, count: 14, nextOffset: 14, wrapped: true))
+        XCTAssertTrue(CatalogDay.hasMore(nextOffset: 14, startOffset: 90, total: 100, wrapped: true))
+        XCTAssertFalse(CatalogDay.hasMore(nextOffset: 0, startOffset: 0, total: 100, wrapped: true))
+        XCTAssertNil(CatalogDay.slice(nextOffset: 90, startOffset: 90, total: 100, limit: 24, wrapped: true))
+
+        let picked = CatalogDay.sampleIndexes(count: 20, take: 5, seed: "popular\n2026-12-14")
+        XCTAssertEqual(picked, CatalogDay.sampleIndexes(count: 20, take: 5, seed: "popular\n2026-12-14"))
+        XCTAssertEqual(Set(picked).count, 5)
+        XCTAssertNotEqual(picked, CatalogDay.sampleIndexes(count: 20, take: 5, seed: "popular\n2026-12-15"))
+        XCTAssertTrue(picked.allSatisfy { (0..<20).contains($0) })
     }
 
     private func view(

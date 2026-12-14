@@ -26,6 +26,9 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var catalogKnown: [String: CatalogRelease] = [:]
     /// Shelves still being fetched. Keys are `catalogPopularLoadingID` and genre names.
     @Published private(set) var catalogLoading: Set<String> = []
+    @Published private var catalogDetailLoading: Set<String> = []
+    @Published private var catalogLoadingMore: Set<String> = []
+    @Published private var catalogShelfCursors: [String: CatalogShelfCursor] = [:]
 
     var progressTitle: String {
         switch activityKind {
@@ -517,11 +520,19 @@ extension LibraryStore {
         CatalogGenreSelection.homeNames(among: catalogGenres.map(\.name))
     }
 
-    /// Saves the chip order. Does not change the genre page already on screen.
+    /// Saves the chip order. Newly shown genres load onto the homepage; hidden ones leave it.
     func applyCatalogGenres(_ names: [String]) {
         let visible = CatalogGenreSelection.visibleNames(stored: names)
         CatalogGenrePreferenceStore.save(visible)
         catalogGenres = CatalogGenreSelection.row(stored: visible)
+        let pending = homeGenreNames.filter { (catalogShelves[$0] ?? []).isEmpty }
+        guard !pending.isEmpty else { return }
+        catalogLoading.formUnion(pending)
+        Task {
+            for name in pending {
+                await self.refreshGenre(name, force: false)
+            }
+        }
     }
 
     func selectCatalogGenre(_ name: String) {
@@ -537,11 +548,40 @@ extension LibraryStore {
         catalogLoading.contains(name)
     }
 
+    func isCatalogLoadingMore(_ name: String) -> Bool {
+        catalogLoadingMore.contains(name)
+    }
+
+    /// Another page exists, and neither the first load nor a later page is already in flight.
+    func catalogCanLoadMore(_ name: String) -> Bool {
+        guard !catalogLoading.contains(name), !catalogLoadingMore.contains(name) else { return false }
+        guard let albums = catalogShelves[name], !albums.isEmpty else { return false }
+        guard let cursor = catalogShelfCursors[name] else { return false }
+        return CatalogDay.hasMore(
+            nextOffset: cursor.nextOffset,
+            startOffset: cursor.startOffset,
+            total: cursor.total,
+            wrapped: cursor.wrapped
+        )
+    }
+
+    func loadMoreCatalogGenre(_ name: String) {
+        guard catalogCanLoadMore(name), let cursor = catalogShelfCursors[name] else { return }
+        catalogLoadingMore.insert(name)
+        Task { await self.fetchMoreGenre(name, cursor: cursor) }
+    }
+
     func catalogRelease(id: String) -> CatalogRelease? {
         catalogKnown[id]
     }
 
+    func isCatalogDetailLoading(_ id: String) -> Bool {
+        catalogDetailLoading.contains(id)
+    }
+
     func ensureCatalogDetail(_ id: String) {
+        if let known = catalogKnown[id], !known.tracks.isEmpty { return }
+        guard catalogDetailLoading.insert(id).inserted else { return }
         Task { await self.loadCatalogDetail(id) }
     }
 
@@ -604,14 +644,23 @@ extension LibraryStore {
     }
 
     private func readCachedCatalog() async {
-        if let cached = try? await database.catalogShelf(Self.popularKey) {
+        if let cached = try? await database.catalogShelf(popularCacheKey) {
             catalogPopular = cached.releases
             remember(cached.releases)
         }
         for genre in catalogGenres.map(\.name) where genre != CatalogGenres.all {
-            if let cached = try? await database.catalogShelf(shelfKey(genre)) {
+            if let cached = try? await database.catalogShelf(shelfKey(genre)),
+               let cursor = await reusableCursor(genre, releases: cached.releases) {
                 catalogShelves[genre] = cached.releases
                 remember(cached.releases)
+                if catalogShelfCursors[genre] == nil {
+                    catalogShelfCursors[genre] = cursor
+                }
+            } else if catalogShelves[genre] == nil,
+                      let earlier = try? await database.catalogShelf(legacyShelfKey(genre)),
+                      !earlier.releases.isEmpty {
+                catalogShelves[genre] = earlier.releases
+                remember(earlier.releases)
             }
         }
     }
@@ -622,7 +671,7 @@ extension LibraryStore {
     }
 
     private func refreshPopular(force: Bool) async {
-        if !force, let cached = try? await database.catalogShelf(Self.popularKey),
+        if !force, let cached = try? await database.catalogShelf(popularCacheKey),
            Self.isFresh(count: cached.releases.count, updatedAt: cached.updatedAt) {
             catalogLoading.remove(Self.popularKey)
             return
@@ -630,9 +679,15 @@ extension LibraryStore {
         catalogLoading.insert(Self.popularKey)
         defer { catalogLoading.remove(Self.popularKey) }
         do {
-            let releases = try await musicBrainz.popularReleases()
+            let pool = try await musicBrainz.popularReleases(count: CatalogDay.popularPool)
+            let indexes = CatalogDay.sampleIndexes(
+                count: pool.count,
+                take: CatalogDay.popularCount,
+                seed: "popular\n\(dayStamp)"
+            )
+            let releases = indexes.map { pool[$0] }
             guard !releases.isEmpty else { return }
-            try await database.saveCatalogShelf(key: Self.popularKey, releases: releases)
+            try await database.saveCatalogShelf(key: popularCacheKey, releases: releases)
             catalogPopular = releases
             remember(releases)
             catalogLoading.remove(Self.popularKey)
@@ -647,10 +702,14 @@ extension LibraryStore {
             return
         }
         if !force, let cached = try? await database.catalogShelf(shelfKey(name)),
-           Self.isFresh(count: cached.releases.count, updatedAt: cached.updatedAt) {
+           Self.isFresh(count: cached.releases.count, updatedAt: cached.updatedAt),
+           let cursor = await reusableCursor(name, releases: cached.releases) {
             if catalogShelves[name] == nil {
                 catalogShelves[name] = cached.releases
                 remember(cached.releases)
+            }
+            if catalogShelfCursors[name] == nil {
+                catalogShelfCursors[name] = cursor
             }
             catalogLoading.remove(name)
             return
@@ -658,21 +717,204 @@ extension LibraryStore {
         catalogLoading.insert(name)
         defer { catalogLoading.remove(name) }
         do {
-            let releases = try await musicBrainz.releases(forGenre: name).map { release in
-                var copy = release
-                if copy.genre.isEmpty { copy.genre = name }
-                return copy
+            let page = try await loadDailyPage(name, day: dayStamp)
+            let releases = labeled(page.releases, genre: name)
+            guard !releases.isEmpty else {
+                await showSavedShelf(name)
+                return
             }
-            guard !releases.isEmpty else { return }
+            let cursor = CatalogShelfCursor(
+                nextOffset: page.nextOffset,
+                total: page.total,
+                startOffset: page.startOffset,
+                wrapped: page.wrapped
+            )
             try await database.saveCatalogShelf(key: shelfKey(name), releases: releases)
+            try await saveCursor(cursor, name: name)
             catalogShelves[name] = releases
+            catalogShelfCursors[name] = cursor
             remember(releases)
             catalogLoading.remove(name)
             await fetchCovers(releases)
+        } catch {
+            await showSavedShelf(name)
+        }
+    }
+
+    private func fetchMoreGenre(_ name: String, cursor: CatalogShelfCursor) async {
+        defer { catalogLoadingMore.remove(name) }
+        guard let total = cursor.total, total > 0 else { return }
+        do {
+            let page = try await collectPage(
+                name,
+                nextOffset: cursor.nextOffset,
+                startOffset: cursor.startOffset,
+                total: total,
+                wrapped: cursor.wrapped,
+                limit: CatalogPaging.pageSize
+            )
+            let updated = CatalogShelfCursor(
+                nextOffset: page.releases.isEmpty ? cursor.startOffset : page.nextOffset,
+                total: page.total > 0 ? page.total : total,
+                startOffset: cursor.startOffset,
+                wrapped: page.releases.isEmpty ? true : page.wrapped
+            )
+            var shelf = catalogShelves[name] ?? []
+            var seen = Set(shelf.map(\.id))
+            let added = labeled(page.releases, genre: name).filter { seen.insert($0.id).inserted }
+            shelf.append(contentsOf: added)
+            if !shelf.isEmpty {
+                try await database.saveCatalogShelf(key: shelfKey(name), releases: shelf)
+                try await saveCursor(updated, name: name)
+                catalogShelves[name] = shelf
+                catalogShelfCursors[name] = updated
+                remember(added)
+            } else {
+                catalogShelfCursors[name] = updated
+            }
+            catalogLoadingMore.remove(name)
+            await fetchCovers(added)
         } catch {}
     }
 
+    private func loadDailyPage(_ name: String, day: String) async throws -> DailyPage {
+        var total = (try? await database.catalogCount(countKey(name))) ?? 0
+        if total <= 0 {
+            let probe = try await musicBrainz.releasePage(forGenre: name, offset: 0, limit: 1)
+            total = probe.total
+        }
+        let span = CatalogDay.span(forTotal: total)
+        guard span > 0 else {
+            return DailyPage(releases: [], nextOffset: 0, startOffset: 0, total: 0, wrapped: true)
+        }
+        let start = CatalogDay.startOffset(name: name, day: day, total: span)
+        var page = try await collectPage(
+            name,
+            nextOffset: start,
+            startOffset: start,
+            total: span,
+            wrapped: false,
+            limit: CatalogPaging.pageSize
+        )
+        if page.releases.isEmpty {
+            let probe = try await musicBrainz.releasePage(forGenre: name, offset: 0, limit: 1)
+            let retrySpan = CatalogDay.span(forTotal: probe.total)
+            guard retrySpan > 0 else { return page }
+            let restart = CatalogDay.startOffset(name: name, day: day, total: retrySpan)
+            page = try await collectPage(
+                name,
+                nextOffset: restart,
+                startOffset: restart,
+                total: retrySpan,
+                wrapped: false,
+                limit: CatalogPaging.pageSize
+            )
+        }
+        if page.total > 0 {
+            try? await database.saveCatalogCount(key: countKey(name), total: page.total)
+        }
+        return page
+    }
+
+    private func collectPage(
+        _ name: String,
+        nextOffset: Int,
+        startOffset: Int,
+        total: Int,
+        wrapped: Bool,
+        limit: Int
+    ) async throws -> DailyPage {
+        var releases: [CatalogRelease] = []
+        var seen = Set<String>()
+        var next = nextOffset
+        var didWrap = wrapped
+        var remaining = limit
+        var reported = total
+        while remaining > 0 {
+            guard let step = CatalogDay.slice(
+                nextOffset: next,
+                startOffset: startOffset,
+                total: reported,
+                limit: remaining,
+                wrapped: didWrap
+            ) else { break }
+            let response = try await musicBrainz.releasePage(forGenre: name, offset: step.offset, limit: step.count)
+            if response.total > 0 {
+                reported = CatalogDay.span(forTotal: response.total)
+            }
+            if response.releases.isEmpty { break }
+            for release in response.releases where seen.insert(release.id).inserted {
+                releases.append(release)
+            }
+            next = step.nextOffset
+            didWrap = step.wrapped
+            remaining -= response.releases.count
+            if didWrap, next == startOffset { break }
+        }
+        return DailyPage(
+            releases: releases,
+            nextOffset: next,
+            startOffset: startOffset,
+            total: reported,
+            wrapped: didWrap
+        )
+    }
+
+    private func saveCursor(_ cursor: CatalogShelfCursor, name: String) async throws {
+        guard let total = cursor.total else { return }
+        try await database.saveCatalogCursor(
+            key: cursorKey(name),
+            nextOffset: cursor.nextOffset,
+            total: total,
+            startOffset: cursor.startOffset,
+            wrapped: cursor.wrapped
+        )
+    }
+
+    private func labeled(_ releases: [CatalogRelease], genre name: String) -> [CatalogRelease] {
+        releases.map { release in
+            var copy = release
+            if copy.genre.isEmpty { copy.genre = name }
+            return copy
+        }
+    }
+
+    /// Today's shelf is reusable only with the cursor that remembers where the circle continues.
+    private func reusableCursor(_ name: String, releases: [CatalogRelease]) async -> CatalogShelfCursor? {
+        guard !releases.isEmpty,
+              let stored = try? await database.catalogCursor(cursorKey(name)),
+              stored.total == CatalogDay.span(forTotal: stored.total),
+              Date().timeIntervalSince1970 - Double(stored.updatedAt) < Double(Self.shelfTTL)
+        else { return nil }
+        return CatalogShelfCursor(
+            nextOffset: stored.nextOffset,
+            total: stored.total,
+            startOffset: stored.startOffset,
+            wrapped: stored.wrapped
+        )
+    }
+
+    private func showSavedShelf(_ name: String) async {
+        guard catalogShelves[name] == nil else { return }
+        var cached = try? await database.catalogShelf(shelfKey(name))
+        if cached == nil || cached?.releases.isEmpty == true {
+            cached = try? await database.catalogShelf(legacyShelfKey(name))
+        }
+        guard let cached, !cached.releases.isEmpty else { return }
+        catalogShelves[name] = cached.releases
+        remember(cached.releases)
+        if catalogShelfCursors[name] == nil {
+            catalogShelfCursors[name] = CatalogShelfCursor(
+                nextOffset: 0,
+                total: cached.releases.count,
+                startOffset: 0,
+                wrapped: true
+            )
+        }
+    }
+
     private func loadCatalogDetail(_ id: String) async {
+        defer { catalogDetailLoading.remove(id) }
         if let known = catalogKnown[id], !known.tracks.isEmpty { return }
         if let stored = try? await database.catalogRelease(id) {
             remember(stored)
@@ -810,8 +1052,25 @@ extension LibraryStore {
         catalogKnown[release.id] = next
     }
 
+    private var dayStamp: String { CatalogDay.stamp(from: Date()) }
+
+    private var popularCacheKey: String { "popular:\(dayStamp)" }
+
     private func shelfKey(_ name: String) -> String {
+        "genre:\(name):\(dayStamp)"
+    }
+
+    /// Shelves saved before the day was part of the key.
+    private func legacyShelfKey(_ name: String) -> String {
         "genre:\(name)"
+    }
+
+    private func cursorKey(_ name: String) -> String {
+        "genre:\(name):\(dayStamp):cursor"
+    }
+
+    private func countKey(_ name: String) -> String {
+        "genre:\(name):count"
     }
 
     private static func isFresh(count: Int, updatedAt: Int64) -> Bool {
@@ -822,6 +1081,21 @@ extension LibraryStore {
             ttl: shelfTTL
         )
     }
+}
+
+private struct CatalogShelfCursor: Equatable {
+    var nextOffset: Int
+    var total: Int?
+    var startOffset: Int
+    var wrapped: Bool
+}
+
+private struct DailyPage: Equatable {
+    var releases: [CatalogRelease]
+    var nextOffset: Int
+    var startOffset: Int
+    var total: Int
+    var wrapped: Bool
 }
 
 /// Holds the scan-root security scope for the life of the store.

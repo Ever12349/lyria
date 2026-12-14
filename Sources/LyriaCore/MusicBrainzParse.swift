@@ -1,5 +1,17 @@
 import Foundation
 
+public struct CatalogReleasePage: Equatable, Sendable {
+    public var releases: [CatalogRelease]
+    public var total: Int
+    public var offset: Int
+
+    public init(releases: [CatalogRelease], total: Int, offset: Int) {
+        self.releases = releases
+        self.total = total
+        self.offset = offset
+    }
+}
+
 public enum MusicBrainzParse {
     public static func recordingCandidates(_ data: Data) -> [ReleaseCandidate] {
         guard let root = jsonObject(data),
@@ -22,10 +34,20 @@ public enum MusicBrainzParse {
     }
 
     public static func releases(_ data: Data) -> [CatalogRelease] {
-        guard let root = jsonObject(data),
-              let releases = root["releases"] as? [[String: Any]]
-        else { return [] }
-        return uniqueReleases(releases.compactMap(releaseSummary))
+        releasePage(data).releases
+    }
+
+    /// `count` is the full search total. `offset` is the window this response started at.
+    public static func releasePage(_ data: Data) -> CatalogReleasePage {
+        guard let root = jsonObject(data) else {
+            return CatalogReleasePage(releases: [], total: 0, offset: 0)
+        }
+        let rows = (root["releases"] as? [[String: Any]]) ?? []
+        return CatalogReleasePage(
+            releases: uniqueReleases(rows.compactMap(releaseSummary)),
+            total: int(root["count"]),
+            offset: int(root["offset"])
+        )
     }
 
     public static func popularReleases(_ data: Data) -> [CatalogRelease] {

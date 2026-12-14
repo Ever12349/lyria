@@ -321,6 +321,35 @@ final class SectionNavigationTests: XCTestCase {
         XCTAssertEqual(nav.page, .catalog)
     }
 
+    func testReopeningACatalogAlbumPopsBackInsteadOfStacking() {
+        var nav = SectionNavigation()
+        nav.openCatalogAlbum("a")
+        nav.openCatalogAlbum("b")
+        nav.openCatalogAlbum("a")
+        XCTAssertEqual(nav.stack(for: .catalog), [.catalog, .catalogAlbum("a")])
+        nav.openCatalogAlbum("b")
+        nav.openCatalogAlbum("b")
+        XCTAssertEqual(nav.stack(for: .catalog), [.catalog, .catalogAlbum("a"), .catalogAlbum("b")])
+    }
+
+    func testRestoreDropsEarlierCopiesOfTheSameCatalogAlbum() {
+        var nav = SectionNavigation()
+        nav.restore(
+            section: "catalog",
+            stacks: ["catalog": [
+                "catalog",
+                "catalog-album:a",
+                "catalog-album:b",
+                "catalog-album:a",
+                "catalog-album:b",
+            ]],
+            artistIDs: [],
+            albumIDs: [],
+            playlistIDs: []
+        )
+        XCTAssertEqual(nav.stack(for: .catalog), [.catalog, .catalogAlbum("a"), .catalogAlbum("b")])
+    }
+
     func testCatalogAlbumStaysWhenLocalAlbumsArePruned() {
         var nav = SectionNavigation()
         nav.openCatalogAlbum("mbid-1")

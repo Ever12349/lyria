@@ -7,6 +7,8 @@ struct CatalogView: View {
     @State private var editingGenres = false
     @State private var genreRowWidth: CGFloat = 0
     @State private var genreContentWidth: CGFloat = 0
+    @State private var catalogViewportHeight: CGFloat = 0
+    @State private var shelfViewportWidths: [String: CGFloat] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -25,6 +27,13 @@ struct CatalogView: View {
                     .padding(.top, 12)
                     .padding(.bottom, 16)
                 }
+                .coordinateSpace(name: "catalogPage")
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: CatalogViewportHeightKey.self, value: proxy.size.height)
+                    }
+                }
+                .onPreferenceChange(CatalogViewportHeightKey.self) { catalogViewportHeight = $0 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -45,18 +54,15 @@ struct CatalogView: View {
             return homeIsLoading
         }
         let name = library.catalogGenre
+        if library.isCatalogLoadingMore(name) { return true }
         return (library.catalogShelves[name] ?? []).isEmpty && library.isCatalogLoading(name)
     }
 
     private var homeIsLoading: Bool {
-        (library.catalogPopular.isEmpty && library.isCatalogLoading(LibraryStore.catalogPopularLoadingID))
-            || !pendingHomeShelves.isEmpty
-    }
-
-    private var pendingHomeShelves: [String] {
-        library.homeGenreNames.filter { name in
-            (library.catalogShelves[name] ?? []).isEmpty && library.isCatalogLoading(name)
-        }
+        if !library.catalogPopular.isEmpty { return false }
+        if library.homeGenreNames.contains(where: { !(library.catalogShelves[$0] ?? []).isEmpty }) { return false }
+        return library.isCatalogLoading(LibraryStore.catalogPopularLoadingID)
+            || library.homeGenreNames.contains(where: { library.isCatalogLoading($0) })
     }
 
     @ViewBuilder
@@ -69,12 +75,11 @@ struct CatalogView: View {
         } else if library.isCatalogLoading(LibraryStore.catalogPopularLoadingID) {
             featureSkeleton(phase: phase)
         }
-        let skeletons = Set(pendingHomeShelves.prefix(2))
         ForEach(library.homeGenreNames, id: \.self) { name in
             if let albums = library.catalogShelves[name], !albums.isEmpty {
-                shelf(name, albums: albums)
-            } else if skeletons.contains(name) {
-                shelfSkeleton(phase: phase)
+                shelf(name, albums: albums, phase: phase)
+            } else if library.isCatalogLoading(name) {
+                shelfSkeleton(phase: phase, title: name)
             }
         }
     }
@@ -310,6 +315,7 @@ struct CatalogView: View {
                         CatalogAlbumCard(album: album)
                     }
                 }
+                catalogLoadMore(name, axis: .vertical, viewport: catalogViewportHeight, space: "catalogPage", phase: phase)
             }
         } else if library.isCatalogLoading(name) {
             VStack(alignment: .leading, spacing: 14) {
@@ -369,15 +375,11 @@ struct CatalogView: View {
         .accessibilityHidden(true)
     }
 
-    private func shelfSkeleton(phase: CGFloat) -> some View {
+    private func shelfSkeleton(phase: CGFloat, title: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                CatalogShimmer(phase: phase, radius: 5)
-                    .frame(width: 88, height: 16)
-                Spacer(minLength: 8)
-                CatalogShimmer(phase: phase, radius: 4)
-                    .frame(width: 56, height: 12)
-            }
+            Text(title)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(LyriaTheme.foreground)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 14) {
                     ForEach(0..<5, id: \.self) { index in
@@ -396,7 +398,7 @@ struct CatalogView: View {
         return CGFloat(date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle) / cycle)
     }
 
-    private func shelf(_ name: String, albums: [CatalogRelease]) -> some View {
+    private func shelf(_ name: String, albums: [CatalogRelease], phase: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionHead(name, count: albums.count)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -405,8 +407,40 @@ struct CatalogView: View {
                         CatalogAlbumCard(album: album)
                             .frame(width: 168)
                     }
+                    catalogLoadMore(name, axis: .horizontal, viewport: shelfViewportWidths[name] ?? 0, space: "shelf-\(name)", phase: phase)
                 }
                 .padding(.bottom, 4)
+            }
+            .coordinateSpace(name: "shelf-\(name)")
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: CatalogShelfWidthKey.self, value: proxy.size.width)
+                }
+            }
+            .onPreferenceChange(CatalogShelfWidthKey.self) { shelfViewportWidths[name] = $0 }
+        }
+    }
+
+    @ViewBuilder
+    private func catalogLoadMore(_ name: String, axis: Axis, viewport: CGFloat, space: String, phase: CGFloat) -> some View {
+        if library.isCatalogLoadingMore(name) {
+            if axis == .vertical {
+                VStack(alignment: .leading, spacing: 14) {
+                    CatalogLoadingStatus(title: "正在加载更多", phase: phase)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 168, maximum: 168), spacing: 16)], spacing: 16) {
+                        ForEach(0..<4, id: \.self) { index in
+                            CatalogCardSkeleton(phase: phase, seed: index)
+                        }
+                    }
+                }
+            } else {
+                CatalogCardSkeleton(phase: phase, seed: 0)
+                    .frame(width: 168)
+            }
+        }
+        if library.catalogCanLoadMore(name) {
+            CatalogEndTrigger(space: space, viewport: viewport, axis: axis) {
+                library.loadMoreCatalogGenre(name)
             }
         }
     }
@@ -494,10 +528,14 @@ struct CatalogAlbumDetailView: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(LyriaTheme.text3)
                     if album.tracks.isEmpty {
-                        Text("还没有曲目资料")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(LyriaTheme.foreground)
-                            .frame(maxWidth: .infinity, minHeight: 140)
+                        if store.library.isCatalogDetailLoading(mbid) {
+                            CatalogDetailLoading(showsHero: false, title: "正在读取曲目")
+                        } else {
+                            Text("还没有曲目资料")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(LyriaTheme.foreground)
+                                .frame(maxWidth: .infinity, minHeight: 140)
+                        }
                     } else {
                         VStack(spacing: 0) {
                             ForEach(album.tracks) { track in
@@ -656,6 +694,8 @@ private struct CatalogCardSkeleton: View {
 }
 
 private struct CatalogDetailLoading: View {
+    var showsHero = true
+    var title = "正在读取专辑"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -672,19 +712,21 @@ private struct CatalogDetailLoading: View {
 
     private func detail(phase: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 18) {
-            CatalogLoadingStatus(title: "正在读取专辑", phase: reduceMotion ? 0.22 : phase)
-            HStack(alignment: .bottom, spacing: 20) {
-                CatalogShimmer(phase: phase, radius: 16)
-                    .frame(width: 160, height: 160)
-                VStack(alignment: .leading, spacing: 10) {
-                    CatalogShimmer(phase: phase, radius: 4)
-                        .frame(width: 72, height: 12)
-                    CatalogShimmer(phase: phase, radius: 6)
-                        .frame(width: 220, height: 28)
-                    CatalogShimmer(phase: phase, radius: 4)
-                        .frame(width: 140, height: 12)
+            CatalogLoadingStatus(title: title, phase: reduceMotion ? 0.22 : phase)
+            if showsHero {
+                HStack(alignment: .bottom, spacing: 20) {
+                    CatalogShimmer(phase: phase, radius: 16)
+                        .frame(width: 160, height: 160)
+                    VStack(alignment: .leading, spacing: 10) {
+                        CatalogShimmer(phase: phase, radius: 4)
+                            .frame(width: 72, height: 12)
+                        CatalogShimmer(phase: phase, radius: 6)
+                            .frame(width: 220, height: 28)
+                        CatalogShimmer(phase: phase, radius: 4)
+                            .frame(width: 140, height: 12)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
             }
             VStack(spacing: 0) {
                 ForEach(0..<6, id: \.self) { index in
@@ -704,7 +746,7 @@ private struct CatalogDetailLoading: View {
         }
         .frame(maxWidth: .infinity, minHeight: 220, alignment: .topLeading)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("正在读取专辑")
+        .accessibilityLabel(title)
     }
 
     private func shimmerPhase(_ date: Date) -> CGFloat {
@@ -731,6 +773,47 @@ private func shimmerStops(_ phase: CGFloat) -> [Gradient.Stop] {
         stops[index] = .init(color: stops[index].color, location: stops[index - 1].location)
     }
     return stops
+}
+
+private struct CatalogEndTrigger: View {
+    var space: String
+    var viewport: CGFloat
+    var axis: Axis
+    var action: () -> Void
+
+    private struct Probe: Equatable {
+        var edge: CGFloat
+        var viewport: CGFloat
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let frame = geo.frame(in: .named(space))
+            let edge = axis == .vertical ? frame.minY : frame.minX
+            Color.clear
+                .onChange(of: Probe(edge: edge, viewport: viewport), initial: true) { _, probe in
+                    guard probe.viewport > 1, probe.edge < probe.viewport + 64 else { return }
+                    action()
+                }
+        }
+        .frame(width: axis == .horizontal ? 1 : nil, height: axis == .vertical ? 1 : nil)
+    }
+}
+
+private struct CatalogViewportHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
+    }
+}
+
+private struct CatalogShelfWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
+    }
 }
 
 private struct GenreRowWidthKey: PreferenceKey {
