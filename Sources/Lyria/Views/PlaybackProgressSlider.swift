@@ -52,7 +52,7 @@ struct PlaybackProgressSlider: View {
         .onChange(of: transport.positionMs) { _, ms in
             clearScrubIfSeekLanded(ms)
         }
-        .onChange(of: transport.current?.id) { _, _ in
+        .onChange(of: transport.current?.trackID) { _, _ in
             pendingSeekMs = nil
             scrub = nil
         }

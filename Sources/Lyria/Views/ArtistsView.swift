@@ -59,10 +59,10 @@ struct ArtistDetailView: View {
                     subtitle: "\(albums.count) 张专辑 · \(songs.count) 首曲目"
                 ) {
                     PillButton(title: "全部播放", systemImage: "play.fill", prominent: true) {
-                        store.playAll(songs)
+                        store.playAll(songs, origin: artist.id)
                     }
                     PillButton(title: "随机播放", systemImage: "shuffle") {
-                        store.playShuffled(songs)
+                        store.playShuffled(songs, origin: artist.id)
                     }
                 }
 
@@ -94,7 +94,7 @@ struct ArtistDetailView: View {
                     TrackTableColumnHeader(
                         firstIsSelected: songs.first.map { store.selectedTrackIds.contains($0.id) } ?? false
                     )
-                    TrackTable(tracks: songs, fillsVertically: false)
+                    TrackTable(tracks: songs, origin: artist.id, fillsVertically: false)
                 }
             }
             .lyriaChromeContentPadding()

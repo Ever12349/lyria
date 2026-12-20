@@ -9,26 +9,63 @@ final class PlaybackQueueTests: XCTestCase {
     func testMenuPlayReplacesTheListAndCoverOnCurrentToggles() {
         let list = ["a", "b", "c"]
         let played = PlaybackQueueRules.plan(
-            intent: .menuPlay, trackID: "b", list: list, currentID: "b", block: nil
+            intent: .menuPlay, trackID: "b", list: list, listOrigin: "all_vedio", currentID: "all_vedio+b", block: nil
         )
         XCTAssertEqual(played, .replace(PlaybackQueue(items: [.track("a"), .track("b"), .track("c")], currentIndex: 1)))
         XCTAssertEqual(
-            PlaybackQueueRules.plan(intent: .cover, trackID: "b", list: list, currentID: "b", block: nil),
+            PlaybackQueueRules.plan(intent: .cover, trackID: "b", list: list, listOrigin: "all_vedio", currentID: "all_vedio+b", block: nil),
             .toggle
         )
         XCTAssertEqual(
-            PlaybackQueueRules.plan(intent: .doubleClick, trackID: "b", list: list, currentID: "b", block: nil),
+            PlaybackQueueRules.plan(intent: .doubleClick, trackID: "b", list: list, listOrigin: "all_vedio", currentID: "all_vedio+b", block: nil),
             .restart
         )
         XCTAssertEqual(
-            PlaybackQueueRules.plan(intent: .cover, trackID: "a", list: list, currentID: "b", block: nil),
+            PlaybackQueueRules.plan(intent: .cover, trackID: "a", list: list, listOrigin: "all_vedio", currentID: "all_vedio+b", block: nil),
             .replace(PlaybackQueue(items: list.map { .track($0) }, currentIndex: 0))
+        )
+    }
+
+
+    func testSameSongIsCurrentOnlyInTheListPlaybackStartedFrom() {
+        let list = ["a", "b", "c"]
+        let playing = PlaybackListOrigin.comparisonID(origin: "pls_1", trackID: "b")
+        XCTAssertEqual(playing, "pls_1+b")
+        XCTAssertEqual(PlaybackListOrigin.comparisonID(origin: PlaybackListOrigin.library, trackID: "b"), "all_vedio+b")
+        XCTAssertNil(PlaybackListOrigin.comparisonID(origin: nil, trackID: "b"))
+        XCTAssertNil(PlaybackListOrigin.comparisonID(origin: "pls_1", trackID: nil))
+
+        // Same list: cover toggles, double-click restarts.
+        XCTAssertEqual(
+            PlaybackQueueRules.plan(intent: .cover, trackID: "b", list: list, listOrigin: "pls_1", currentID: playing, block: nil),
+            .toggle
+        )
+        XCTAssertEqual(
+            PlaybackQueueRules.plan(intent: .doubleClick, trackID: "b", list: list, listOrigin: "pls_1", currentID: playing, block: nil),
+            .restart
+        )
+        // Another list with the same song: not current, so playback starts from that list.
+        let fromOther = PlaybackQueue(items: list.map { .track($0) }, currentIndex: 1)
+        for origin in ["pls_2", "all_vedio", "search"] {
+            XCTAssertEqual(
+                PlaybackQueueRules.plan(intent: .cover, trackID: "b", list: list, listOrigin: origin, currentID: playing, block: nil),
+                .replace(fromOther)
+            )
+            XCTAssertEqual(
+                PlaybackQueueRules.plan(intent: .doubleClick, trackID: "b", list: list, listOrigin: origin, currentID: playing, block: nil),
+                .replace(fromOther)
+            )
+        }
+        // No origin (after launch, or a file played by path): nothing is current.
+        XCTAssertEqual(
+            PlaybackQueueRules.plan(intent: .cover, trackID: "b", list: list, listOrigin: "pls_1", currentID: nil, block: nil),
+            .replace(fromOther)
         )
     }
 
     func testUnplayableRowStillReplacesTheQueue() {
         XCTAssertEqual(
-            PlaybackQueueRules.plan(intent: .menuPlay, trackID: "bad", list: ["bad", "a"], currentID: nil, block: .missingFile),
+            PlaybackQueueRules.plan(intent: .menuPlay, trackID: "bad", list: ["bad", "a"], listOrigin: "all_vedio", currentID: nil, block: .missingFile),
             .replace(PlaybackQueue(items: [.track("bad"), .track("a")], currentIndex: 0))
         )
         XCTAssertNil(PlaybackQueueRules.playAll(ids: ["bad", "bad2"], isPlayable: { self.playable($0) == nil }))
@@ -391,6 +428,7 @@ final class PlaybackQueueTests: XCTestCase {
             intent: .menuPlay,
             trackID: "b",
             list: ["a", "b", "c", "d"],
+            listOrigin: "all_vedio",
             currentID: nil,
             block: nil,
             shuffle: true,
@@ -409,14 +447,14 @@ final class PlaybackQueueTests: XCTestCase {
         )
         XCTAssertEqual(
             PlaybackQueueRules.plan(
-                intent: .cover, trackID: "b", list: ["a", "b"], currentID: "b", block: nil,
+                intent: .cover, trackID: "b", list: ["a", "b"], listOrigin: "all_vedio", currentID: "all_vedio+b", block: nil,
                 shuffle: true, repeatMode: .all, rng: &rng
             ),
             .toggle
         )
         XCTAssertEqual(
             PlaybackQueueRules.plan(
-                intent: .doubleClick, trackID: "b", list: ["a", "b"], currentID: "b", block: nil,
+                intent: .doubleClick, trackID: "b", list: ["a", "b"], listOrigin: "all_vedio", currentID: "all_vedio+b", block: nil,
                 shuffle: true, repeatMode: .all, rng: &rng
             ),
             .restart

@@ -31,7 +31,7 @@ struct TransportBar: View {
     private var nowPlayingColumn: some View {
         HStack(spacing: 10) {
             CoverArt(
-                seed: transport.current?.id ?? "idle",
+                seed: transport.current?.trackID ?? "idle",
                 artworkPath: transport.current?.artworkPath,
                 cornerRadius: 8,
                 displaySize: CGSize(width: 44, height: 44)

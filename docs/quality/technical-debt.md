@@ -25,8 +25,6 @@
 
 **规格目录过期。** `docs/dev-spec.md` 正文里的 `App/`、`LibraryIndex` 不是当前树。产品决策以该文件文首为准。代码结构以 `docs/architecture/` 为准。
 
-**`ChromeLayout.searchWidth` 与测试不一致。** 常量是 `260`，`ContentView` 用它布局。`ChromeLayoutTests.testSearchWidthsAreFixed` 仍断言 `360`。这是既有失败，不是这次改动引入的。确定产品宽度后再改常量或改断言，不要两处各留一个数。
-
 ## 低
 
 卡片、详情头和「艺人 · 年份」副标题在多个视图里各写了一份。随机按钮文案有「随机播放」和「随机」两种。

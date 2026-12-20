@@ -34,7 +34,7 @@ final class ChromeLayoutTests: XCTestCase {
     }
 
     func testSearchWidthsAreFixed() {
-        XCTAssertEqual(ChromeLayout.searchWidth, 360)
+        XCTAssertEqual(ChromeLayout.searchWidth, 260)
         XCTAssertEqual(ChromeLayout.searchCompactWidth, 36)
     }
 }

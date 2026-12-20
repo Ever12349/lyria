@@ -5,8 +5,8 @@ import SwiftUI
 enum TrackMenu {
     @MainActor
     @ViewBuilder
-    static func items(track: Track, playlistID: String?, list: [Track]) -> some View {
-        TrackMenuItems(track: track, playlistID: playlistID, list: list)
+    static func items(track: Track, playlistID: String?, list: [Track], origin: String?) -> some View {
+        TrackMenuItems(track: track, playlistID: playlistID, list: list, origin: origin)
     }
 }
 
@@ -14,6 +14,7 @@ private struct TrackMenuItems: View {
     let track: Track
     var playlistID: String?
     let list: [Track]
+    let origin: String?
     @EnvironmentObject private var store: AppSession
 
     var body: some View {
@@ -25,7 +26,7 @@ private struct TrackMenuItems: View {
         let artistID = sharedID(in: targets, keyPath: \.artistId)
         let albumID = sharedID(in: targets, keyPath: \.albumId)
 
-        Button("播放") { store.menuPlay(track, in: list) }
+        Button("播放") { store.menuPlay(track, in: list, origin: origin) }
         Button("下一首播放") { store.playNext(targets) }
         Button("加入队列") { store.enqueue(targets) }
         Menu("加入播放列表") {
@@ -207,6 +208,8 @@ private struct TrackTableHeaderLayout: Layout {
 struct TrackTable: View {
     let tracks: [Track]
     var playlistID: String? = nil
+    /// List this table belongs to, joined with track.id to decide the playing mark.
+    let origin: String?
     var fillsVertically = true
     @EnvironmentObject private var store: AppSession
     @Environment(TransportState.self) private var transport
@@ -217,6 +220,7 @@ struct TrackTable: View {
         TrackTableRepresentable(
             tracks: tracks,
             playlistID: playlistID,
+            origin: origin,
             fillsVertically: fillsVertically,
             chromeTop: fillsVertically ? chromeTop : 0,
             selectedIDs: store.selectedTrackIds,

@@ -20,7 +20,7 @@ struct SearchResultsView: View {
                 .lyriaChromeContentPadding()
             }
         } else if remote.isEmpty {
-            TrackTable(tracks: local)
+            TrackTable(tracks: local, origin: PlaybackListOrigin.search)
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -29,7 +29,7 @@ struct SearchResultsView: View {
                         TrackTableColumnHeader(
                             firstIsSelected: local.first.map { store.selectedTrackIds.contains($0.id) } ?? false
                         )
-                        TrackTable(tracks: local, fillsVertically: false)
+                        TrackTable(tracks: local, origin: PlaybackListOrigin.search, fillsVertically: false)
                     }
                     sectionTitle("曲库")
                     VStack(spacing: 2) {

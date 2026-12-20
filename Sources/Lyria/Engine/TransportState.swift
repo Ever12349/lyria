@@ -3,7 +3,10 @@ import LyriaCore
 import Observation
 
 struct NowPlaying: Equatable {
+    /// Comparison id `origin+trackID`. Nil when there is no origin.
     var id: String?
+    /// Original track id, for looking up the song itself.
+    var trackID: String?
     var title: String
     var artist: String
     var album: String
@@ -27,6 +30,9 @@ struct QueueRowState: Identifiable, Equatable {
 }
 
 struct TransportSnapshot: Sendable {
+    /// Original track id of the current library track.
+    var currentTrackID: String?
+    /// Comparison id `origin+currentTrackID`.
     var currentID: String?
     var title: String
     var artist: String
@@ -84,6 +90,7 @@ final class TransportState {
         let nextCurrent: NowPlaying? = snapshot.hasCurrent
             ? NowPlaying(
                 id: snapshot.currentID,
+                trackID: snapshot.currentTrackID,
                 title: snapshot.title,
                 artist: snapshot.artist,
                 album: snapshot.album,

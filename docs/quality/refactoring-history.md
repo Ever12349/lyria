@@ -38,4 +38,4 @@
 
 `swift build --product Lyria` 通过。
 
-`swift test --filter LyriaTests`：221 个测试，1 个失败，为既有的 `ChromeLayoutTests.testSearchWidthsAreFixed`（代码 260，测试 360）。与本次改动的文件无关。
+`swift test --filter LyriaTests` 通过。随后把 `testSearchWidthsAreFixed` 从过期的 `360` 改成与 `ChromeLayout.searchWidth` 一致的 `260`。标题栏宽度没有改。

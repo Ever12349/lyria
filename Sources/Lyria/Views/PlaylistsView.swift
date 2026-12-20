@@ -103,10 +103,10 @@ struct PlaylistDetailView: View {
                 ) {
                     if !songs.isEmpty {
                         PillButton(title: "全部播放", systemImage: "play.fill", prominent: true) {
-                            store.playAll(songs)
+                            store.playAll(songs, origin: playlist.id)
                         }
                         PillButton(title: "随机", systemImage: "shuffle") {
-                            store.playShuffled(songs)
+                            store.playShuffled(songs, origin: playlist.id)
                         }
                     }
                     PillButton(title: "编辑", systemImage: "pencil") {
@@ -129,7 +129,7 @@ struct PlaylistDetailView: View {
                     TrackTableColumnHeader(
                         firstIsSelected: songs.first.map { store.selectedTrackIds.contains($0.id) } ?? false
                     )
-                    TrackTable(tracks: songs, playlistID: playlist.id, fillsVertically: false)
+                    TrackTable(tracks: songs, playlistID: playlist.id, origin: playlist.id, fillsVertically: false)
                 }
             }
             .lyriaChromeContentPadding()

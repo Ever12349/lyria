@@ -684,6 +684,7 @@ final class AppSession: ObservableObject {
                 navigation.deletedOpenPlaylist(id)
                 persistNavigation()
             }
+            await engine.clearPlaybackOrigin(id)
             showToast("已删除「\(playlist.name)」")
         }
     }
@@ -753,34 +754,34 @@ final class AppSession: ObservableObject {
         }
     }
 
-    func menuPlay(_ track: Track, in list: [Track]) {
-        stampIfPlaylistPlaybackStarts(trackID: track.id, intent: .menuPlay)
+    func menuPlay(_ track: Track, in list: [Track], origin: String?) {
+        stampIfPlaylistPlaybackStarts(trackID: track.id, intent: .menuPlay, origin: origin)
         let snapshot = list.map(ResolvedTrack.init)
-        Task { await engine.play(list: snapshot, startID: track.id, intent: .menuPlay) }
+        Task { await engine.play(list: snapshot, startID: track.id, intent: .menuPlay, origin: origin) }
     }
 
-    func coverPressed(_ track: Track, in list: [Track]) {
-        stampIfPlaylistPlaybackStarts(trackID: track.id, intent: .cover)
+    func coverPressed(_ track: Track, in list: [Track], origin: String?) {
+        stampIfPlaylistPlaybackStarts(trackID: track.id, intent: .cover, origin: origin)
         let snapshot = list.map(ResolvedTrack.init)
-        Task { await engine.play(list: snapshot, startID: track.id, intent: .cover) }
+        Task { await engine.play(list: snapshot, startID: track.id, intent: .cover, origin: origin) }
     }
 
-    func doubleClicked(_ track: Track, in list: [Track]) {
-        stampIfPlaylistPlaybackStarts(trackID: track.id, intent: .doubleClick)
+    func doubleClicked(_ track: Track, in list: [Track], origin: String?) {
+        stampIfPlaylistPlaybackStarts(trackID: track.id, intent: .doubleClick, origin: origin)
         let snapshot = list.map(ResolvedTrack.init)
-        Task { await engine.play(list: snapshot, startID: track.id, intent: .doubleClick) }
+        Task { await engine.play(list: snapshot, startID: track.id, intent: .doubleClick, origin: origin) }
     }
 
-    func playAll(_ list: [Track]) {
+    func playAll(_ list: [Track], origin: String?) {
         stampIfPlaylistPlaybackStarts()
         let snapshot = list.map(ResolvedTrack.init)
-        Task { await engine.playAll(snapshot) }
+        Task { await engine.playAll(snapshot, origin: origin) }
     }
 
-    func playShuffled(_ list: [Track]) {
+    func playShuffled(_ list: [Track], origin: String?) {
         stampIfPlaylistPlaybackStarts()
         let snapshot = list.map(ResolvedTrack.init)
-        Task { await engine.playShuffled(snapshot) }
+        Task { await engine.playShuffled(snapshot, origin: origin) }
     }
 
     func enqueueAll(_ list: [Track]) {
@@ -865,7 +866,7 @@ final class AppSession: ObservableObject {
         case .state(let snapshot):
             transport.apply(snapshot)
             queueState.apply(snapshot)
-            library.preferLoudness(transport.current?.id)
+            library.preferLoudness(transport.current?.trackID)
         case .position(let ms):
             transport.applyPosition(ms)
         case .volume(let value):
@@ -915,9 +916,10 @@ final class AppSession: ObservableObject {
     }
 
     /// Playlist page only. Cover-on-current toggles and double-click-on-current restarts, so those do not count.
-    private func stampIfPlaylistPlaybackStarts(trackID: String? = nil, intent: RowPlayIntent? = nil) {
+    private func stampIfPlaylistPlaybackStarts(trackID: String? = nil, intent: RowPlayIntent? = nil, origin: String? = nil) {
         guard !isSearching, case .playlist(let playlistID) = route else { return }
-        if let trackID, let intent, trackID == transport.current?.id {
+        let rowID = PlaybackListOrigin.comparisonID(origin: origin, trackID: trackID)
+        if let intent, rowID != nil, rowID == transport.current?.id {
             if intent == .cover || intent == .doubleClick { return }
         }
         stampPlaylist(playlistID)

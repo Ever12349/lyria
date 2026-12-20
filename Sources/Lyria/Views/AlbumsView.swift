@@ -34,10 +34,10 @@ struct AlbumDetailView: View {
                         subtitle: albumSubtitle(album, count: songs.count)
                     ) {
                         PillButton(title: "全部播放", systemImage: "play.fill", prominent: true) {
-                            store.playAll(songs)
+                            store.playAll(songs, origin: album.id)
                         }
                         PillButton(title: "随机", systemImage: "shuffle") {
-                            store.playShuffled(songs)
+                            store.playShuffled(songs, origin: album.id)
                         }
                         PillButton(title: "加入队列", systemImage: "plus") {
                             store.enqueueAll(songs)
@@ -53,7 +53,7 @@ struct AlbumDetailView: View {
                         TrackTableColumnHeader(
                             firstIsSelected: songs.first.map { store.selectedTrackIds.contains($0.id) } ?? false
                         )
-                        TrackTable(tracks: songs, fillsVertically: false)
+                        TrackTable(tracks: songs, origin: album.id, fillsVertically: false)
                     }
                 }
                 .lyriaChromeContentPadding()

@@ -5,6 +5,7 @@ import SwiftUI
 struct TrackTableRepresentable: NSViewRepresentable {
     var tracks: [Track]
     var playlistID: String?
+    var origin: String?
     var fillsVertically: Bool
     var chromeTop: CGFloat
     var selectedIDs: Set<String>
@@ -33,6 +34,7 @@ struct TrackTableRepresentable: NSViewRepresentable {
         context.coordinator.apply(
             tracks: tracks,
             playlistID: playlistID,
+            origin: origin,
             selectedIDs: selectedIDs,
             currentID: currentID,
             playing: playing,
@@ -48,6 +50,7 @@ final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private weak var table: NSTableView?
     private var tracks: [Track] = []
     private var playlistID: String?
+    private var origin: String?
     private var selectedIDs: Set<String> = []
     private var currentID: String?
     private var playing = false
@@ -68,6 +71,7 @@ final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     func apply(
         tracks: [Track],
         playlistID: String?,
+        origin: String?,
         selectedIDs: Set<String>,
         currentID: String?,
         playing: Bool,
@@ -77,6 +81,7 @@ final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         let structureChanged = ids != renderedIDs
         let unchanged = !structureChanged
             && playlistID == self.playlistID
+            && origin == self.origin
             && selectedIDs == self.selectedIDs
             && currentID == self.currentID
             && playing == self.playing
@@ -85,6 +90,7 @@ final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         if unchanged { return }
         self.tracks = tracks
         self.playlistID = playlistID
+        self.origin = origin
         self.selectedIDs = selectedIDs
         self.currentID = currentID
         self.playing = playing
@@ -140,7 +146,7 @@ final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
 
     fileprivate func doubleClick(row: Int) {
         guard let track = track(at: row) else { return }
-        store.doubleClicked(track, in: tracks)
+        store.doubleClicked(track, in: tracks, origin: origin)
     }
 
     fileprivate func showMenu(row: Int, event: NSEvent, on view: NSView) {
@@ -150,6 +156,7 @@ final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             track: track,
             list: tracks,
             playlistID: playlistID,
+            origin: origin,
             store: store
         )
         NSMenu.popUpContextMenu(menu, with: event, for: view)
@@ -167,9 +174,13 @@ final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             track: track,
             list: tracks,
             playlistID: playlistID,
+            origin: origin,
             selected: selectedIDs.contains(track.id),
             nextSelected: nextSelected,
-            isCurrent: track.id == currentID,
+            isCurrent: {
+                let rowID = PlaybackListOrigin.comparisonID(origin: origin, trackID: track.id)
+                return rowID != nil && rowID == currentID
+            }(),
             playing: playing,
             store: store
         )
@@ -582,6 +593,7 @@ final class LyriaTrackCell: NSView {
         track: Track,
         list: [Track],
         playlistID: String?,
+        origin: String?,
         selected: Bool,
         nextSelected: Bool,
         isCurrent: Bool,
@@ -592,6 +604,7 @@ final class LyriaTrackCell: NSView {
             track: track,
             list: list,
             playlistID: playlistID,
+            origin: origin,
             selected: selected,
             nextSelected: nextSelected,
             isCurrent: isCurrent,
@@ -655,6 +668,7 @@ final class LyriaTrackCell: NSView {
         cover.rootView = AnyView(CoverChrome(
             track: snapshot.track,
             list: snapshot.list,
+            origin: snapshot.origin,
             isCurrent: snapshot.isCurrent,
             playing: snapshot.playing,
             hovering: hovering,
@@ -664,6 +678,7 @@ final class LyriaTrackCell: NSView {
             track: snapshot.track,
             list: snapshot.list,
             playlistID: snapshot.playlistID,
+            origin: snapshot.origin,
             hovering: hovering,
             store: snapshot.store
         ))
@@ -684,6 +699,7 @@ private struct Snapshot {
     var track: Track
     var list: [Track]
     var playlistID: String?
+    var origin: String?
     var selected: Bool
     var nextSelected: Bool
     var isCurrent: Bool
@@ -709,6 +725,7 @@ private final class PassThroughLabel: NSTextField {
 private struct CoverChrome: View {
     var track: Track
     var list: [Track]
+    var origin: String?
     var isCurrent: Bool
     var playing: Bool
     var hovering: Bool
@@ -718,7 +735,7 @@ private struct CoverChrome: View {
         let marked = store.library.metadataMarks[track.id]?.isEmpty == false
         ZStack(alignment: .topTrailing) {
             Button {
-                store.coverPressed(track, in: list)
+                store.coverPressed(track, in: list, origin: origin)
             } label: {
                 CoverArt(
                     seed: track.albumId ?? track.id,
@@ -777,12 +794,13 @@ private struct RowMenuChrome: View {
     var track: Track
     var list: [Track]
     var playlistID: String?
+    var origin: String?
     var hovering: Bool
     var store: AppSession
 
     var body: some View {
         Menu {
-            TrackMenu.items(track: track, playlistID: playlistID, list: list)
+            TrackMenu.items(track: track, playlistID: playlistID, list: list, origin: origin)
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 13, weight: .semibold))
@@ -918,7 +936,7 @@ private enum TrackChrome {
 
 enum TrackContextMenu {
     @MainActor
-    static func make(track: Track, list: [Track], playlistID: String?, store: AppSession) -> NSMenu {
+    static func make(track: Track, list: [Track], playlistID: String?, origin: String?, store: AppSession) -> NSMenu {
         let menu = CallbackMenu()
         menu.autoenablesItems = false
         let targets = TrackSelection.menuTrackIDs(
@@ -926,7 +944,7 @@ enum TrackContextMenu {
             selected: store.selectedTrackIds,
             orderedIDs: store.selectionScopeIDs
         )
-        menu.add(title: "播放") { store.menuPlay(track, in: list) }
+        menu.add(title: "播放") { store.menuPlay(track, in: list, origin: origin) }
         menu.add(title: "下一首播放") { store.playNext(targets) }
         menu.add(title: "加入队列") { store.enqueue(targets) }
         let playlists = NSMenuItem(title: "加入播放列表", action: nil, keyEquivalent: "")

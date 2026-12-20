@@ -42,6 +42,8 @@ actor PlaybackEngine {
     private let continuation: AsyncStream<EngineEvent>.Continuation
     private let host = PlayerHost()
     private var queue = PlaybackQueue()
+    /// List the current playback was started from. In memory only, so nil after launch.
+    private var playbackOrigin: String?
     private var rng = SystemRandomNumberGenerator()
     private var catalog: [String: ResolvedTrack] = [:]
     private var volume = VolumeSession()
@@ -178,7 +180,7 @@ actor PlaybackEngine {
         }
     }
 
-    func play(list: [ResolvedTrack], startID: String, intent: RowPlayIntent) async {
+    func play(list: [ResolvedTrack], startID: String, intent: RowPlayIntent, origin: String?) async {
         prepareAudio()
         remember(list)
         let block = list.first { $0.id == startID }.flatMap { blocker(for: $0) }
@@ -186,7 +188,8 @@ actor PlaybackEngine {
             intent: intent,
             trackID: startID,
             list: list.map(\.id),
-            currentID: queue.current?.trackID,
+            listOrigin: origin,
+            currentID: comparisonCurrentID,
             block: block,
             shuffle: queue.shuffle,
             repeatMode: queue.repeatMode,
@@ -199,11 +202,12 @@ actor PlaybackEngine {
         case .restart:
             await restartCurrent()
         case .replace(let proposed):
+            playbackOrigin = origin
             await commitAndPlay(proposed, tracks: list)
         }
     }
 
-    func playAll(_ list: [ResolvedTrack]) async {
+    func playAll(_ list: [ResolvedTrack], origin: String?) async {
         prepareAudio()
         remember(list)
         guard let result = PlaybackQueueRules.playAll(
@@ -216,13 +220,14 @@ actor PlaybackEngine {
             announce(PlaybackCopy.nothingPlayable)
             return
         }
+        playbackOrigin = origin
         guard await commitAndPlay(result.queue, tracks: list) else { return }
         if result.skipped > 0 {
             announce(PlaybackCopy.skipped(result.skipped))
         }
     }
 
-    func playShuffled(_ list: [ResolvedTrack]) async {
+    func playShuffled(_ list: [ResolvedTrack], origin: String?) async {
         prepareAudio()
         remember(list)
         guard let result = PlaybackQueueRules.playShuffled(
@@ -234,6 +239,7 @@ actor PlaybackEngine {
             announce(PlaybackCopy.nothingPlayable)
             return
         }
+        playbackOrigin = origin
         guard await commitAndPlay(result.queue, tracks: list) else { return }
         if result.skipped > 0 {
             announce(PlaybackCopy.skipped(result.skipped))
@@ -289,6 +295,7 @@ actor PlaybackEngine {
     /// Stops playback, unloads the current item, and empties both queue orders.
     /// Shuffle and repeat stay. Does not toggle the queue panel.
     func clearQueue() {
+        playbackOrigin = nil
         playing = false
         _ = nextGeneration()
         host.unloadCurrentItem()
@@ -486,7 +493,7 @@ actor PlaybackEngine {
     /// Same as the row's Play command: the queue becomes the library table, starting at `startID`.
     func agentPlay(list: [ResolvedTrack], startID: String) async -> AgentCommandResult {
         beginCommand()
-        await play(list: list, startID: startID, intent: .menuPlay)
+        await play(list: list, startID: startID, intent: .menuPlay, origin: PlaybackListOrigin.library)
         return finishCommand()
     }
 
@@ -920,9 +927,22 @@ actor PlaybackEngine {
         systemNowPlaying.apply(snapshot)
     }
 
+    /// Comparison id `playbackOrigin+trackID` of the current library track.
+    private var comparisonCurrentID: String? {
+        guard case .track(let id) = queue.current else { return nil }
+        return PlaybackListOrigin.comparisonID(origin: playbackOrigin, trackID: id)
+    }
+
+    /// The origin list no longer exists, so no list shows the playing mark.
+    func clearPlaybackOrigin(_ origin: String) {
+        guard playbackOrigin == origin else { return }
+        playbackOrigin = nil
+        publish()
+    }
+
     private func makeSnapshot() -> TransportSnapshot {
         let current = currentTrack()
-        let currentID: String? = {
+        let currentTrackID: String? = {
             if case .track(let id) = queue.current { return id }
             return nil
         }()
@@ -936,7 +956,8 @@ actor PlaybackEngine {
             return QueueRowSnapshot(item: item, title: "文件缺失", artist: "", missing: true)
         }
         return TransportSnapshot(
-            currentID: currentID,
+            currentTrackID: currentTrackID,
+            currentID: PlaybackListOrigin.comparisonID(origin: playbackOrigin, trackID: currentTrackID),
             title: current?.title ?? "",
             artist: current?.artist ?? "",
             album: current?.album ?? "",

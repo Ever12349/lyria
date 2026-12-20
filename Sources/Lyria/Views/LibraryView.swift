@@ -1,10 +1,11 @@
+import LyriaCore
 import SwiftUI
 
 struct LibraryView: View {
     @EnvironmentObject private var store: AppSession
 
     var body: some View {
-        TrackTable(tracks: store.visibleTracks)
+        TrackTable(tracks: store.visibleTracks, origin: PlaybackListOrigin.library)
     }
 }
 

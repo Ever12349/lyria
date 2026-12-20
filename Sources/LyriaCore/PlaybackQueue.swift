@@ -276,6 +276,19 @@ public enum PlaybackMove: Equatable, Sendable {
     case none
 }
 
+/// Where a playback was started from. Kept apart from track ids; the two are joined only to compare list rows.
+public enum PlaybackListOrigin {
+    /// 我的音乐
+    public static let library = "all_vedio"
+    public static let search = "search"
+
+    /// Comparison id `origin+trackID`. Nil when there is no origin or no library track, so no row matches.
+    public static func comparisonID(origin: String?, trackID: String?) -> String? {
+        guard let origin, let trackID else { return nil }
+        return origin + "+" + trackID
+    }
+}
+
 public enum PlaybackQueueRules {
     public static let previousRestartThresholdMs = 2_000
 
@@ -283,6 +296,7 @@ public enum PlaybackQueueRules {
         intent: RowPlayIntent,
         trackID: String,
         list: [String],
+        listOrigin: String?,
         currentID: String?,
         block: PlaybackBlock?
     ) -> RowPlayPlan {
@@ -291,6 +305,7 @@ public enum PlaybackQueueRules {
             intent: intent,
             trackID: trackID,
             list: list,
+            listOrigin: listOrigin,
             currentID: currentID,
             block: block,
             shuffle: false,
@@ -300,11 +315,13 @@ public enum PlaybackQueueRules {
     }
 
     /// Cover-on-current toggles and double-click-on-current restarts before any shuffle.
+    /// `currentID` is the comparison id `origin+trackID`; `trackID` and `list` stay original track ids.
     /// A replace while shuffle is on keeps `list` as `source`, starts `trackID`, and shuffles the rest after it.
     public static func plan<R: RandomNumberGenerator>(
         intent: RowPlayIntent,
         trackID: String,
         list: [String],
+        listOrigin: String?,
         currentID: String?,
         block: PlaybackBlock?,
         shuffle: Bool,
@@ -313,8 +330,11 @@ public enum PlaybackQueueRules {
     ) -> RowPlayPlan {
         // Unplayable rows still replace the queue; startPlayback skips them when play begins.
         _ = block
-        if intent == .cover, trackID == currentID { return .toggle }
-        if intent == .doubleClick, trackID == currentID { return .restart }
+        // Current only when this row's list is the one playback started from: compare `listOrigin+trackID`.
+        let rowID = PlaybackListOrigin.comparisonID(origin: listOrigin, trackID: trackID)
+        let isCurrent = rowID != nil && rowID == currentID
+        if intent == .cover, isCurrent { return .toggle }
+        if intent == .doubleClick, isCurrent { return .restart }
         guard let index = list.firstIndex(of: trackID) else { return .refuse(.failed) }
         let source = list.map { QueueItem.track($0) }
         if shuffle {

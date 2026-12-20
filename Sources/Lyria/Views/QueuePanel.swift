@@ -47,7 +47,7 @@ struct QueuePanel: View {
                                 .padding(.vertical, 8)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background {
-                                    if transport.current?.id == row.id {
+                                    if transport.current?.trackID == row.id {
                                         LyriaTheme.softAccentGradient
                                     }
                                 }

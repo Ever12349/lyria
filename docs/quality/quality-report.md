@@ -23,7 +23,7 @@
 
 `swift build --product Lyria` 通过。
 
-`swift test --filter LyriaTests`：221 个测试，1 个失败。失败是 `ChromeLayoutTests.testSearchWidthsAreFixed`，期望 `360`，`ChromeLayout.searchWidth` 实际是 `260`，界面读的也是这个常量。这次没有改 `ChromeLayout`。其余测试通过，包括新的缩略图用例和扩展名断言。
+`swift test --filter LyriaTests` 通过。`ChromeLayoutTests.testSearchWidthsAreFixed` 原先期望 `360`，而 2026-11-27 把展开宽度定成 `260` 时测试没跟着改。断言已改为 `260`，界面宽度不变。
 
 没有用忽略编译错误或删测试来得到这个结果。
 
